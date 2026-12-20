@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useContext } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { signOutAndClear } from '@/lib/sign-out'
 import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
@@ -76,7 +77,7 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     setLoggingOut(true)
-    await supabase.auth.signOut()
+    await signOutAndClear(supabase)
     router.push('/login')
   }
 

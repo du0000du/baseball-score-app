@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { signOutAndClear } from '@/lib/sign-out'
 
 export default function Nav() {
   const pathname = usePathname()
@@ -12,7 +13,7 @@ export default function Nav() {
   const supabase = supabaseRef.current
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut()
+    await signOutAndClear(supabase)
     router.push('/login')
     router.refresh()
   }
