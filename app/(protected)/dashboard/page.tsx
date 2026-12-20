@@ -249,9 +249,6 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             ? <p className="text-sm text-sub1 mt-0.5 truncate">{selectedTeamName ?? '全チーム合計'}</p>
             : typedProfile?.team_name && <p className="text-sm text-sub1 mt-0.5">{typedProfile.team_name}</p>}
         </div>
-        <Link href="/games/new" className="shrink-0 btn bg-theme hover:opacity-90 text-on-theme px-4 py-2 rounded-lg text-sm font-medium">
-          ＋ 試合を登録
-        </Link>
       </div>
 
       <div className="lg:grid lg:grid-cols-3 lg:gap-6 space-y-6 lg:space-y-0">
