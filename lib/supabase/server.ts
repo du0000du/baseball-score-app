@@ -26,12 +26,13 @@ export async function createClient() {
 }
 
 /**
- * PERF-8: getUser() は Supabase Auth サーバーへの HTTP 往復を伴う。
- * layout と page の両方で呼ぶと同一リクエスト内で2往復するため、
- * React の cache() で1リクエストにつき1回に集約する。
+ * PERF-8: layout と page で同一リクエスト内の認証確認を1回に集約する（React の cache()）。
+ * P-2: getUser()（Auth サーバーへの HTTP 往復）ではなく getClaims()（JWT 署名のローカル検証）を使う。
+ * 呼び出し側は user.id しか使わないため、検証済みクレームの sub を id として返す。
  */
-export const getCachedUser = cache(async () => {
+export const getCachedUser = cache(async (): Promise<{ id: string } | null> => {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  return user
+  const { data, error } = await supabase.auth.getClaims()
+  if (error || !data?.claims?.sub) return null
+  return { id: data.claims.sub }
 })
