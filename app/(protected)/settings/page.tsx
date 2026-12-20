@@ -7,6 +7,7 @@ import { signOutAndClear } from '@/lib/sign-out'
 import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
+import TeamManager from './_TeamManager'
 
 const THEME_OPTIONS: { value: Theme; label: string; icon: string }[] = [
   { value: 'light',    label: 'ライト',  icon: '☀️' },
@@ -33,7 +34,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
-  const [teamName, setTeamName] = useState('')
+  const [userId, setUserId] = useState<string | null>(null)
   const [position, setPosition] = useState('')
   const [availableSeasons, setAvailableSeasons] = useState<number[]>([])
   const [defaultSeason, setDefaultSeason] = useState<number>(currentYear)
@@ -45,6 +46,7 @@ export default function SettingsPage() {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
+      setUserId(user.id)
       // PERF-7: プロフィールとシーズン一覧は依存関係がないので並列化
       const [{ data }, { data: gamesData }] = await Promise.all([
         supabase.from('users').select('*').eq('id', user.id).single(),
@@ -53,7 +55,6 @@ export default function SettingsPage() {
       if (data) {
         const profile = data as User
         setName(profile.name ?? '')
-        setTeamName(profile.team_name ?? '')
         setPosition(profile.position ?? '')
       }
       if (gamesData) {
@@ -90,7 +91,6 @@ export default function SettingsPage() {
     const { error: err } = await supabase.from('users').upsert({
       id: user.id,
       name: name.trim() || null,
-      team_name: teamName.trim() || null,
       position: position.trim() || null,
     })
     if (err) {
@@ -146,10 +146,6 @@ export default function SettingsPage() {
           プロフィール
         </h2>
         <div>
-          <label className={labelClass}>チーム名</label>
-          <input type="text" value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="例: タイガース" className={inputClass} />
-        </div>
-        <div>
           <label className={labelClass}>名前</label>
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 山田 太郎" className={inputClass} />
         </div>
@@ -169,6 +165,9 @@ export default function SettingsPage() {
           {saving ? '保存中...' : '保存'}
         </button>
       </div>
+
+      {/* B-2: 所属チーム（以前のプロフィール「チーム名」はここに統合） */}
+      {userId && <TeamManager supabase={supabase} userId={userId} />}
 
       {/* シーズン管理 */}
       <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-4">
