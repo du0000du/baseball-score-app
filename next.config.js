@@ -33,12 +33,7 @@ const securityHeaders = [
 ]
 
 const nextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // S-8: 型エラー・lint エラーがあるとビルドを失敗させる（以前は無視していた）
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },
