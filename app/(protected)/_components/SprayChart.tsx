@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import type { AtBat, Game, ResultType } from '@/lib/supabase/types'
-import { useTheme } from '@/app/(protected)/_components/ThemeProvider'
 
 // ────────────────────────────────────────────────
 // 型定義
@@ -245,9 +244,17 @@ export default function SprayChart({ games }: Props) {
   // S-1: 扇形集計モードで選択中のセクター（タップでドリルダウン）
   const [selectedSector, setSelectedSector] = useState<string | null>(null)
 
-  // P-9: テーマ連動フィールド色（lightテーマのみライトモード扱い）
-  const { theme } = useTheme()
-  const isDark = theme !== 'light'
+  // P-9: テーマ連動フィールド色（暗いテーマ＝ナイター・スコアボード、自動で端末が暗い設定のとき）
+  // テーマのクラスは ThemeProvider が <html> に付けるので、その変化を見る
+  const [isDark, setIsDark] = useState(false)
+  useEffect(() => {
+    const root = document.documentElement
+    const read = () => setIsDark(root.classList.contains('night') || root.classList.contains('board'))
+    read()
+    const mo = new MutationObserver(read)
+    mo.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
   const FIELD_GRASS = isDark ? '#2D5A3D' : '#4a7c59'
   const FIELD_SOIL  = isDark ? '#7A6040' : '#c8a87a'
   const FIELD_MOUND = isDark ? '#6B5535' : '#b8986a'
@@ -363,7 +370,7 @@ export default function SprayChart({ games }: Props) {
             }}
             className={`px-3 py-1 text-sm rounded-md transition-colors ${
               viewMode === mode
-                ? 'bg-theme text-theme-t font-medium shadow-sm'
+                ? 'bg-theme text-on-theme font-medium shadow-sm'
                 : 'text-sub2'
             }`}
           >
@@ -393,7 +400,7 @@ export default function SprayChart({ games }: Props) {
               filter === key
                 ? color
                   ? { backgroundColor: color + '22', color, borderColor: color + '55' }
-                  : { backgroundColor: 'var(--theme)', color: 'var(--theme-t)' }
+                  : { backgroundColor: 'var(--theme)', color: 'var(--on_theme)' }
                 : {}
             }
           >

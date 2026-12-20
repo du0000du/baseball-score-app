@@ -2,7 +2,22 @@
 
 import { createContext, useContext, useEffect, useState } from 'react'
 
-export type Theme = 'light' | 'dark' | 'system' | 'abema' | 'nintendo' | 'hnf' | 'htg' | 'tys' | 'trg'
+// 2026-12 リニューアル: 野球の情景から作った4テーマ ＋ 自動（OSの明暗でデーゲーム／ナイター）
+export type Theme = 'day' | 'night' | 'board' | 'field' | 'system'
+
+const THEME_CLASSES = ['day', 'night', 'board', 'field'] as const
+
+// 旧テーマ（9種）を保存している端末は、近い新テーマへ移す
+const LEGACY_MAP: Record<string, Theme> = {
+  light: 'day', dark: 'night', abema: 'night', nintendo: 'day',
+  hnf: 'day', htg: 'day', tys: 'day', trg: 'day',
+}
+
+export function normalizeTheme(v: string | null): Theme {
+  if (v === 'day' || v === 'night' || v === 'board' || v === 'field' || v === 'system') return v
+  if (v && LEGACY_MAP[v]) return LEGACY_MAP[v]
+  return 'system'
+}
 
 interface ThemeContextValue {
   theme: Theme
@@ -20,31 +35,12 @@ export function useTheme() {
 
 function applyTheme(theme: Theme) {
   const root = document.documentElement
-  root.classList.remove('dark', 'abema', 'nintendo', 'hnf', 'htg', 'tys', 'trg')
-
-  if (theme === 'dark') {
-    root.classList.add('dark')
-  } else if (theme === 'abema') {
-    root.classList.add('abema')
-  } else if (theme === 'nintendo') {
-    root.classList.add('nintendo')
-  } else if (theme === 'hnf') {
-    root.classList.add('hnf')
-  } else if (theme === 'htg') {
-    root.classList.add('htg')
-  } else if (theme === 'tys') {
-    root.classList.add('tys')
-  } else if (theme === 'trg') {
-    root.classList.add('trg')
-  } else if (theme === 'light') {
-    // 何も付けない
-  } else {
-    // system: OS設定に従う
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-    if (prefersDark) {
-      root.classList.add('dark')
-    }
-  }
+  // 旧テーマのクラスが残っていても外す
+  root.classList.remove(...THEME_CLASSES, 'dark', 'abema', 'nintendo', 'hnf', 'htg', 'tys', 'trg')
+  const resolved = theme === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day')
+    : theme
+  root.classList.add(resolved)
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -52,10 +48,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem('theme') as Theme | null
-      if (stored === 'light' || stored === 'dark' || stored === 'system' || stored === 'abema' || stored === 'nintendo' || stored === 'hnf' || stored === 'htg' || stored === 'tys' || stored === 'trg') {
-        setThemeState(stored)
-      }
+      const raw = localStorage.getItem('theme')
+      const t = normalizeTheme(raw)
+      if (raw !== t) localStorage.setItem('theme', t)
+      setThemeState(t)
     } catch {}
   }, [])
 

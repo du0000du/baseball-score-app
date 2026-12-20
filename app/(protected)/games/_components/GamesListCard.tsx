@@ -192,7 +192,7 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
           </Link>
           <Link
             href={`/games/${game.id}/pitching`}
-            className="btn flex-1 text-center py-1.5 text-xs font-medium bg-theme hover:opacity-90 text-white rounded-lg"
+            className="btn flex-1 text-center py-1.5 text-xs font-medium bg-theme hover:opacity-90 text-on-theme rounded-lg"
           >
             投球入力
           </Link>

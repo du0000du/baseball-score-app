@@ -144,7 +144,7 @@ function DirectionChart({ atBats }: Props) {
             }}
             className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
               mode === value
-                ? 'bg-theme text-white border-theme'
+                ? 'bg-theme text-on-theme border-theme'
                 : 'bg-lv2 border-s2 text-sub2 hover:text-main'
             }`}
           >

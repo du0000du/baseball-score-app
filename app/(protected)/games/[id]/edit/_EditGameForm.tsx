@@ -203,7 +203,7 @@ export default function EditGameForm({
         </div>
 
         <button type="submit" disabled={loading}
-          className="w-full bg-theme hover:opacity-90 text-white py-3 rounded-lg font-medium transition-colors disabled:opacity-50">
+          className="w-full bg-theme hover:opacity-90 text-on-theme py-3 rounded-lg font-medium transition-colors disabled:opacity-50">
           {loading ? '更新中...' : '試合を更新する'}
         </button>
       </form>

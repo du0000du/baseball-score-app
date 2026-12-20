@@ -136,7 +136,7 @@ export default async function YearlyStatsPage(props: { searchParams: Promise<{ t
           <div className="text-5xl mb-3">⚾</div>
           <p className="text-main font-semibold">まだ成績がありません</p>
           <p className="text-sub2 text-sm mt-1">試合と打席を記録すると、年度ごとの成績がここに並びます</p>
-          <Link href="/games/new" className="inline-block mt-4 px-5 py-2.5 rounded-lg bg-theme text-white text-sm font-semibold">
+          <Link href="/games/new" className="inline-block mt-4 px-5 py-2.5 rounded-lg bg-theme text-on-theme text-sm font-semibold">
             試合を登録する →
           </Link>
         </div>

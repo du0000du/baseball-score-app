@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="theme-color" content="#000000" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches)||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}})()`,
+            __html: `(function(){try{var t=localStorage.getItem('theme');var m={light:'day',dark:'night',abema:'night',nintendo:'day',hnf:'day',htg:'day',tys:'day',trg:'day'};if(m[t])t=m[t];if(t!=='day'&&t!=='night'&&t!=='board'&&t!=='field'){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'night':'day'}document.documentElement.classList.add(t)}catch(e){}})()`,
           }}
         />
       </head>

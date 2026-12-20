@@ -27,7 +27,7 @@ export default function Error({
       </div>
       <button
         onClick={reset}
-        className="px-6 py-2.5 bg-theme text-white font-medium rounded-lg hover:opacity-90 transition-opacity text-sm btn"
+        className="px-6 py-2.5 bg-theme text-on-theme font-medium rounded-lg hover:opacity-90 transition-opacity text-sm btn"
       >
         再試行する
       </button>

@@ -1,8 +1,8 @@
 import type { Config } from 'tailwindcss'
 
 const config: Config = {
-  darkMode: ['selector', ':is(.dark, .abema) &'],
-  // Note: .nintendo/.hnf/.htg/.tys/.trg are light themes — no dark: utilities needed
+  darkMode: ['selector', ':is(.night, .board) &'],
+  // 暗いテーマ = ナイター(.night)・スコアボード(.board)。デーゲーム(:root/.day)・グラウンド(.field)は明るいテーマ
   content: [
     './pages/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
@@ -15,6 +15,7 @@ const config: Config = {
         lv1:    'var(--bg_lv1)',        // bg: card / surface
         lv2:    'var(--bg_lv2)',        // bg: page / subtle
         theme:  'var(--theme)',         // interactive: buttons, active, focus
+        'on-theme': 'var(--on_theme)',  // text on bg-theme (button labels)
         accent: 'var(--accent)',        // highlights: stats, scores, titles
         main:   'var(--main_text)',     // text: primary
         sub1:   'var(--sub_text_lv1)', // text: secondary

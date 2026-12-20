@@ -221,7 +221,7 @@ export default function PitchingPage() {
                 onClick={() => setResult(opt.value)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                   result === opt.value
-                    ? 'bg-theme text-white'
+                    ? 'bg-theme text-on-theme'
                     : 'bg-lv2 text-sub1 hover:bg-s2 dark:hover:bg-lv1'
                 }`}
               >
@@ -299,7 +299,7 @@ export default function PitchingPage() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-white font-medium py-2.5 rounded-lg transition-colors text-sm"
+          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium py-2.5 rounded-lg transition-colors text-sm"
         >
           {saving ? '保存中...' : '保存する'}
         </button>

@@ -9,16 +9,12 @@ import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
 import TeamManager from './_TeamManager'
 
-const THEME_OPTIONS: { value: Theme; label: string; icon: string }[] = [
-  { value: 'light',    label: 'ライト',  icon: '☀️' },
-  { value: 'dark',     label: 'ダーク',  icon: '🌙' },
-  { value: 'system',   label: '自動',    icon: '💻' },
-  { value: 'abema',    label: 'ABM',     icon: '📺' },
-  { value: 'nintendo', label: 'NTD',     icon: '🎮' },
-  { value: 'hnf',      label: 'HNF',     icon: '🔵' },
-  { value: 'htg',      label: 'HTG',     icon: '🐯' },
-  { value: 'tys',      label: 'TYS',     icon: '🌀' },
-  { value: 'trg',      label: 'TRG',     icon: '🦅' },
+// 2026-12 リニューアル: 野球の情景から作った4テーマ。見本の色は各テーマの実際の値（背景・カード・ボタン・強調）
+const THEME_OPTIONS: { value: Theme; label: string; concept: string; swatch: [string, string, string, string] }[] = [
+  { value: 'day',    label: 'デーゲーム',   concept: '晴れた日の球場。屋外でも読みやすい', swatch: ['#F2F4F7', '#FFFFFF', '#1D5FC2', '#C2410C'] },
+  { value: 'night',  label: 'ナイター',     concept: '照明に照らされた夜の球場',           swatch: ['#0B1220', '#151E2D', '#5AA2FF', '#FFC547'] },
+  { value: 'board',  label: 'スコアボード', concept: '深緑の板とチョーク、電球の琥珀',     swatch: ['#0F2A1F', '#173B2C', '#F3A53C', '#FFE08A'] },
+  { value: 'field',  label: 'グラウンド',   concept: '内野の黒土と外野の芝',               swatch: ['#F3ECE1', '#FFFDF8', '#2E6B39', '#A3441C'] },
 ]
 
 export default function SettingsPage() {
@@ -122,21 +118,36 @@ export default function SettingsPage() {
         <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-4">
           表示テーマ
         </h2>
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-          {THEME_OPTIONS.map(({ value, label, icon }) => (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {THEME_OPTIONS.map(({ value, label, concept, swatch }) => (
             <button
               key={value}
+              type="button"
               onClick={() => setTheme(value)}
-              className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all duration-150 text-xs font-medium btn ${
-                theme === value
-                  ? 'border-theme bg-theme/10 dark:bg-theme/10 text-accent'
-                  : 'border-s2 text-sub1 hover:border-s1'
+              aria-pressed={theme === value}
+              className={`btn flex flex-col gap-2 p-3 rounded-xl border-2 text-left transition-colors ${
+                theme === value ? 'border-theme' : 'border-s2 hover:border-s1'
               }`}
             >
-              <span className="text-xl">{icon}</span>
-              {label}
+              {/* 見本（テーマ自体の色を見せるため、ここだけ実際の色を直接使う） */}
+              <span className="flex h-10 w-full overflow-hidden rounded-lg border border-s2" aria-hidden>
+                {swatch.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}
+              </span>
+              <span className="text-sm font-semibold text-main">{label}</span>
+              <span className="text-xs leading-snug text-sub2">{concept}</span>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setTheme('system')}
+            aria-pressed={theme === 'system'}
+            className={`btn col-span-2 sm:col-span-4 flex items-center justify-between gap-2 min-h-11 px-3 rounded-xl border-2 text-left transition-colors ${
+              theme === 'system' ? 'border-theme' : 'border-s2 hover:border-s1'
+            }`}
+          >
+            <span className="text-sm font-semibold text-main">自動</span>
+            <span className="text-xs text-sub2">端末の設定に合わせてデーゲーム／ナイター</span>
+          </button>
         </div>
       </div>
 
@@ -160,7 +171,7 @@ export default function SettingsPage() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-white font-medium py-2.5 rounded-lg transition-colors text-sm btn"
+          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium py-2.5 rounded-lg transition-colors text-sm btn"
         >
           {saving ? '保存中...' : '保存'}
         </button>
@@ -206,7 +217,7 @@ export default function SettingsPage() {
               setSeasonSaved(true)
               setTimeout(() => setSeasonSaved(false), 3000)
             }}
-            className="flex-1 bg-theme hover:opacity-90 text-white font-medium py-2 rounded-lg transition-colors text-sm btn"
+            className="flex-1 bg-theme hover:opacity-90 text-on-theme font-medium py-2 rounded-lg transition-colors text-sm btn"
           >
             {currentYear}年シーズン開始
           </button>
@@ -242,7 +253,7 @@ export default function SettingsPage() {
                   setTimeout(() => setTargetSaved(false), 2000)
                 }
               }}
-              className="shrink-0 bg-theme hover:opacity-90 text-white font-medium px-4 py-2 rounded-lg transition-colors text-sm btn"
+              className="shrink-0 bg-theme hover:opacity-90 text-on-theme font-medium px-4 py-2 rounded-lg transition-colors text-sm btn"
             >
               設定
             </button>

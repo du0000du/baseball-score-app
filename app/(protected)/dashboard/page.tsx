@@ -249,7 +249,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             ? <p className="text-sm text-sub1 mt-0.5 truncate">{selectedTeamName ?? '全チーム合計'}</p>
             : typedProfile?.team_name && <p className="text-sm text-sub1 mt-0.5">{typedProfile.team_name}</p>}
         </div>
-        <Link href="/games/new" className="shrink-0 btn bg-theme hover:opacity-90 text-white px-4 py-2 rounded-lg text-sm font-medium">
+        <Link href="/games/new" className="shrink-0 btn bg-theme hover:opacity-90 text-on-theme px-4 py-2 rounded-lg text-sm font-medium">
           ＋ 試合を登録
         </Link>
       </div>
@@ -290,7 +290,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                 <div className="text-5xl">⚾</div>
                 <p className="text-main font-semibold text-lg">まだ試合がありません</p>
                 <p className="text-sub2 text-sm">「試合を追加」から最初の試合を登録しましょう</p>
-                <Link href="/games/new" className="mt-2 px-5 py-2.5 rounded-lg bg-theme text-white text-sm font-semibold">
+                <Link href="/games/new" className="mt-2 px-5 py-2.5 rounded-lg bg-theme text-on-theme text-sm font-semibold">
                   試合を追加する →
                 </Link>
               </div>

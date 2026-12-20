@@ -75,10 +75,10 @@ export default function LoginPage() {
     <div className="min-h-screen bg-theme flex flex-col items-center justify-center px-4">
       <div className="text-center mb-10">
         <div className="text-8xl mb-6">⚾</div>
-        <h1 className="text-4xl font-bold text-white mb-3">草野球記録</h1>
-        <p className="text-white/70 text-sm">あなたの打席を記録しよう</p>
+        <h1 className="text-4xl font-bold text-on-theme mb-3">草野球記録</h1>
+        <p className="text-on-theme opacity-70 text-sm">あなたの打席を記録しよう</p>
       </div>
-      <Suspense fallback={<div className="animate-pulse text-white text-sm">読み込み中...</div>}>
+      <Suspense fallback={<div className="animate-pulse text-on-theme text-sm">読み込み中...</div>}>
         <LoginForm />
       </Suspense>
     </div>

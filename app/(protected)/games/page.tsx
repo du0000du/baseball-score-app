@@ -211,7 +211,7 @@ export default function GamesPage() {
             { label: '成績をまとめて編集', href: '/games/bulk-stats', icon: Table2 },
           ]}
         >
-          <Link href="/games/new" className="btn h-11 inline-flex items-center gap-1.5 px-4 rounded-xl bg-theme hover:opacity-90 text-white text-sm font-medium whitespace-nowrap">
+          <Link href="/games/new" className="btn h-11 inline-flex items-center gap-1.5 px-4 rounded-xl bg-theme hover:opacity-90 text-on-theme text-sm font-medium whitespace-nowrap">
             <Plus className="w-4 h-4" aria-hidden />
             登録
           </Link>
@@ -336,7 +336,7 @@ export default function GamesPage() {
         <div className={`${card} p-12 text-center`}>
           <div className="text-5xl mb-4">⚾</div>
           <p className="text-sub2 mb-4">試合が登録されていません</p>
-          <Link href="/games/new" className="btn inline-block bg-theme hover:opacity-90 text-white px-6 py-2 rounded-lg text-sm font-medium">
+          <Link href="/games/new" className="btn inline-block bg-theme hover:opacity-90 text-on-theme px-6 py-2 rounded-lg text-sm font-medium">
             最初の試合を登録する
           </Link>
         </div>

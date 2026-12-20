@@ -803,7 +803,7 @@ export default function BulkNewPage() {
           type="button"
           onClick={handleSubmit}
           disabled={loading || activeCount === 0}
-          className="bg-theme text-white rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+          className="bg-theme text-on-theme rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {loading ? '登録中...' : `${activeCount}件を登録する`}
         </button>
