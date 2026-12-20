@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import type { Game } from '@/lib/supabase/types'
 import SuggestInput from '@/app/(protected)/_components/SuggestInput'
+import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 import { DateScrollPicker } from '../../_components/DateScrollPicker'
@@ -30,6 +31,9 @@ export default function EditGameForm({
   const [error, setError] = useState('')
 
   const [pastOpponents, setPastOpponents] = useState<string[]>([])
+  // B-3: 所属チーム
+  const { teams } = useTeams(supabase)
+  const [teamId, setTeamId] = useState<string>(game.team_id ?? '')
   const [pastStadiums, setPastStadiums] = useState<string[]>([])
 
   const [form, setForm] = useState({
@@ -89,6 +93,7 @@ export default function EditGameForm({
         stadium: form.stadium.trim() || null,
         notes: form.notes.trim() || null,
         season,
+        ...(teamId ? { team_id: teamId } : {}),
       })
       .eq('id', game.id)
 
@@ -128,6 +133,8 @@ export default function EditGameForm({
           <label className={LABEL}>試合日 *</label>
           <DateScrollPicker value={form.game_date} onChange={(v) => set('game_date', v)} />
         </div>
+
+        <TeamSelect teams={teams} value={teamId} onChange={setTeamId} labelClassName={LABEL} selectClassName={INPUT} />
 
         <div>
           <label className={LABEL}>対戦相手 *</label>

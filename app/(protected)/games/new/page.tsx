@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import SuggestInput from '@/app/(protected)/_components/SuggestInput'
 import { DateScrollPicker } from '../_components/DateScrollPicker'
+import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
 
 const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
 const LABEL  = 'block text-sm font-medium text-main mb-1'
@@ -38,6 +39,10 @@ export default function NewGamePage() {
   const [copyBanner, setCopyBanner] = useState('')  // R-3: 複製元試合名の表示
 
   const [pastOpponents, setPastOpponents] = useState<string[]>([])
+  // B-3: 所属チーム（初期値は既定チーム。?copy= のときはコピー元の試合のチーム）
+  const { teams, defaultId } = useTeams(supabase)
+  const [teamId, setTeamId] = useState('')
+  useEffect(() => { if (!teamId && defaultId) setTeamId(defaultId) }, [defaultId, teamId])
   const [pastStadiums, setPastStadiums] = useState<string[]>([])
 
   // R-5: 初期試合日は localStorage の前回登録日を復元（無ければ今日）
@@ -75,7 +80,7 @@ export default function NewGamePage() {
     if (!copyFromId) return
     supabase
       .from('games')
-      .select('opponent, stadium, game_date')
+      .select('opponent, stadium, game_date, team_id')
       .eq('id', copyFromId)
       .single()
       .then(({ data }) => {
@@ -89,6 +94,7 @@ export default function NewGamePage() {
             ? `${data.game_date.slice(0, 10)} vs ${data.opponent}`
             : data.opponent
           setCopyBanner(label)
+          if (data.team_id) setTeamId(data.team_id)
         }
       })
   }, [copyFromId, supabase])
@@ -123,6 +129,7 @@ export default function NewGamePage() {
       stadium: form.stadium.trim() || null,
       notes: form.notes.trim() || null,
       season,
+      ...(teamId ? { team_id: teamId } : {}),
     }).select().single()
 
     if (dbError) { setError('登録に失敗しました。もう一度お試しください。'); setLoading(false); return }
@@ -176,6 +183,8 @@ export default function NewGamePage() {
           <label className={LABEL}>試合日 *</label>
           <DateScrollPicker value={form.game_date} onChange={(v) => set('game_date', v)} />
         </div>
+
+        <TeamSelect teams={teams} value={teamId} onChange={setTeamId} labelClassName={LABEL} selectClassName={INPUT} />
 
         <div>
           <label className={LABEL}>対戦相手 *</label>
