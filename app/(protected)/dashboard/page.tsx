@@ -6,6 +6,10 @@ import type { AtBat, Game, User, PitchingStat, BattingStats } from '@/lib/supaba
 import DashboardSeasonSelector from '@/app/(protected)/_components/DashboardSeasonSelector'
 import DashboardTargetMeter from '@/app/(protected)/_components/DashboardTargetMeter'
 import DashboardMilestoneToast from '@/app/(protected)/_components/DashboardMilestoneToast'
+import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
+import { cookies } from 'next/headers'
+import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
+import type { Team } from '@/lib/supabase/types'
 import {
   aggregateBySeason,
   calcRecentPace,
@@ -83,7 +87,7 @@ function ScoreDisplay({ game }: { game: Game }) {
 
 interface GameWithAtBats extends Game { at_bats: AtBat[] }
 
-export default async function DashboardPage(props: { searchParams: Promise<{ year?: string }> }) {
+export default async function DashboardPage(props: { searchParams: Promise<{ year?: string; team?: string }> }) {
   const searchParams = await props.searchParams
   // PERF-8: layout と同一リクエスト内なのでキャッシュ済みの user を再利用（往復ゼロ）
   const [supabase, user] = await Promise.all([createClient(), getCachedUser()])
@@ -94,15 +98,28 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // PERF-1: 依存関係のない3クエリを並列化（従来は逐次awaitで4往復）
   // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
   //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
-  const [{ data: profile }, { data: careerGamesData }, { data: pitchingData }] = await Promise.all([
+  // B-4: 投手成績はチームで絞るため games.team_id も取得し、絞り込みはメモリ上で行う
+  const [{ data: profile }, { data: careerGamesData }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
     supabase.from('games').select('*, at_bats(*)').eq('user_id', user!.id).order('game_date', { ascending: true }),
-    supabase.from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
+    supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
+    supabase.from('teams').select('id, name, is_default, status').eq('user_id', user!.id)
+      .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
+    cookies(),
   ])
   const typedProfile = profile as Pick<User, 'team_name' | 'name'> | null
 
+  // B-4: 表示するチーム（URL ?team= → cookie → 全チーム）
+  const teams = (teamsData ?? []) as Pick<Team, 'id' | 'name' | 'is_default' | 'status'>[]
+  const teamFilter = resolveTeamFilter(searchParams.team, cookieStore.get(TEAM_COOKIE)?.value, teams.map(t => t.id))
+  const isAllTeams = teamFilter === ALL_TEAMS
+  const multiTeam = teams.length > 1
+  const selectedTeamName = isAllTeams ? null : teams.find(t => t.id === teamFilter)?.name ?? null
+
   // careerGames は昇順（古い順）。連続記録の走査はこの順序を前提にする。
-  const careerGames = (careerGamesData ?? []) as GameWithAtBats[]
+  // B-4: チームを選んでいるときは、そのチームの試合だけで全ての集計を行う
+  const allCareerGames = (careerGamesData ?? []) as GameWithAtBats[]
+  const careerGames = filterByTeam(allCareerGames, teamFilter)
   // 表示中シーズンの試合は降順（新しい順）— 従来のクエリ順序を再現
   const typedGames = careerGames
     .filter(g => g.season === displayYear)
@@ -118,7 +135,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const draws = typedGames.filter((g) => g.result === 'draw').length
   const winRate = (wins + losses) > 0 ? (wins / (wins + losses)).toFixed(3).replace(/^0/, '') : '---'
 
-  const pitchingStats = (pitchingData ?? []) as PitchingStat[]
+  const pitchingStats = (isAllTeams
+    ? (pitchingData ?? [])
+    : (pitchingData ?? []).filter((p: { games?: { team_id?: string } }) => p.games?.team_id === teamFilter)) as PitchingStat[]
   const pStats = calcPitchingStats(pitchingStats)
 
   // M8-6: 直近2登板（typedGames は game_date desc 順なので先頭から検索）
@@ -160,7 +179,23 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const smallLabel = "text-[10px] text-sub2"
   const divider = "border-t border-s2"
 
-  const earnedIds = BADGES.filter(b => b.cond(stats)).map(b => b.id)
+  // 達成トーストは全チーム合計の成績だけで判定する（チーム内の成績で「初達成」と誤表示しないため）
+  const earnedIds = isAllTeams ? BADGES.filter(b => b.cond(stats)).map(b => b.id) : []
+
+  // B-4: 全チーム表示のときのチーム別内訳（表示中シーズン）
+  const teamBreakdown = isAllTeams && multiTeam
+    ? teams.map(t => {
+        const gs = typedGames.filter(g => g.team_id === t.id)
+        const st = calcBattingStats(gs.flatMap(g => g.at_bats))
+        return {
+          id: t.id, name: t.name, games: gs.length,
+          w: gs.filter(g => g.result === 'win').length,
+          l: gs.filter(g => g.result === 'loss').length,
+          d: gs.filter(g => g.result === 'draw').length,
+          avg: st.avg,
+        }
+      }).filter(r => r.games > 0)
+    : []
   const BADGE_LABELS: Record<string, string> = Object.fromEntries(
     BADGES.map(b => [b.id, `${b.emoji} ${b.label}`])
   )
@@ -207,8 +242,12 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             <h1 className="text-2xl font-bold text-accent">{displayYear}年</h1>
             {/* M7-1: シーズンセレクター */}
             <DashboardSeasonSelector currentYear={currentYear} selectedYear={displayYear} />
+            {/* B-4: チーム切り替え（チームが2つ以上のときだけ表示） */}
+            <TeamSwitcher teams={teams} selected={teamFilter} />
           </div>
-          {typedProfile?.team_name && <p className="text-sm text-sub1 mt-0.5">{typedProfile.team_name}</p>}
+          {multiTeam
+            ? <p className="text-sm text-sub1 mt-0.5 truncate">{selectedTeamName ?? '全チーム合計'}</p>
+            : typedProfile?.team_name && <p className="text-sm text-sub1 mt-0.5">{typedProfile.team_name}</p>}
         </div>
         <Link href="/games/new" className="shrink-0 btn bg-theme hover:opacity-90 text-white px-4 py-2 rounded-lg text-sm font-medium">
           ＋ 試合を登録
@@ -221,7 +260,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
           {/* チーム戦績 */}
           {typedGames.length > 0 && (
             <div className={`${card} p-5`}>
-              <h2 className={`${sectionTitle} mb-3`}>チーム戦績</h2>
+              <h2 className={`${sectionTitle} mb-3`}>{multiTeam && isAllTeams ? 'チーム戦績（全チーム合計）' : 'チーム戦績'}</h2>
               {/* FX-1: フォント幅増大テーマ対応 — text-lg + gap-1.5 で横幅オーバー防止 */}
               <div className="grid grid-cols-5 gap-1.5 text-center">
                 <div><div className="text-lg font-bold text-accent truncate">{typedGames.length}</div><div className={subLabel}>試合</div></div>
@@ -230,6 +269,17 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                 <div><div className="text-lg font-bold text-accent">{draws}</div><div className={subLabel}>分</div></div>
                 <div><div className="text-lg font-bold text-accent truncate">{winRate}</div><div className={subLabel}>勝率</div></div>
               </div>
+              {teamBreakdown.length > 0 && (
+                <div className={`${divider} mt-3 pt-3 space-y-1.5`}>
+                  {teamBreakdown.map(r => (
+                    <div key={r.id} className="flex items-center gap-2 text-xs">
+                      <span className="flex-1 min-w-0 truncate text-main font-medium">{r.name}</span>
+                      <span className="shrink-0 text-sub1 tabular-nums">{r.games}試合 {r.w}勝{r.l}敗{r.d}分</span>
+                      <span className="shrink-0 w-14 text-right text-sub1 tabular-nums">打率 {fmtAvg(r.avg)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -430,7 +480,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
           {/* T-2b: 通算ベスト */}
           {hasPersonalBests && (
             <div className={`${card} p-5`}>
-              <h2 className={`${sectionTitle} mb-3`}>通算ベスト</h2>
+              <h2 className={`${sectionTitle} mb-3`}>{selectedTeamName ? `通算ベスト（${selectedTeamName}）` : '通算ベスト'}</h2>
               <div className={`grid grid-cols-4 gap-1.5 text-center pb-3 border-b border-s2`}>
                 <div><div className={bigStat}>{careerStats.pa}</div><div className={subLabel}>通算打席</div></div>
                 <div><div className={bigStat}>{careerStats.hits}</div><div className={subLabel}>通算安打</div></div>
