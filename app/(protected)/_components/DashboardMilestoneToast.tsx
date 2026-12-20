@@ -42,7 +42,7 @@ export default function DashboardMilestoneToast({ earnedIds, badgeLabels }: Prop
   const label = badgeLabels[newBadges[current]] ?? newBadges[current]
 
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+    <div className="fixed bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-28 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
       <div className="flex items-center gap-2 bg-pos text-pos-t text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap animate-bounce">
         <span>🏆</span>
         <span>初達成：{label}</span>
