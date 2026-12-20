@@ -46,9 +46,24 @@ export interface User {
   created_at: string
 }
 
+export type TeamStatus = 'active' | 'archived'
+
+/** 所属チーム（ユーザーごと）。B-1 / migration 010 */
+export interface Team {
+  id: string
+  user_id: string
+  name: string
+  is_default: boolean
+  status: TeamStatus
+  sort_order: number
+  created_at: string
+}
+
 export interface Game {
   id: string
   user_id: string
+  /** 試合の所属チーム（必須。未指定で登録すると DB 側で既定チームが入る） */
+  team_id: string
   game_date: string
   opponent: string
   result: GameResult
