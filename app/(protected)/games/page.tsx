@@ -3,6 +3,9 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
+import { useTeams } from '@/app/(protected)/_components/TeamSelect'
+import { ALL_TEAMS, TEAM_COOKIE, resolveTeamFilter } from '@/lib/team-filter'
 import { type AtBat, type GameWithAtBats, type PitchingStat } from '@/lib/supabase/types'
 import GamesCalendar from './_components/GamesCalendar'
 import GamesTableView from './_components/GamesTableView'
@@ -66,30 +69,45 @@ export default function GamesPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
 
+  // B-4c: 表示するチーム（cookie の最後の選択 → 全チーム）。ページ送りがあるため絞り込みは DB 側で行う
+  const { teams, loaded: teamsLoaded } = useTeams(supabase)
+  const [teamFilter, setTeamFilter] = useState<string | null>(null)
+  useEffect(() => {
+    if (!teamsLoaded) return
+    const m = document.cookie.match(new RegExp(`(?:^|; )${TEAM_COOKIE}=([^;]*)`))
+    setTeamFilter(resolveTeamFilter(null, m ? decodeURIComponent(m[1]) : null, teams.map(t => t.id)))
+  }, [teams, teamsLoaded])
+  const teamNameById = useMemo(() => new Map(teams.map(t => [t.id, t.name])), [teams])
+  const multiTeam = teams.length > 1
+
   const fetchGames = useCallback(async () => {
-    const { data } = await supabase
+    if (teamFilter === null) return
+    setLoading(true)
+    let q = supabase
       .from('games')
       .select('*, at_bats(*), pitching_stats(*)')
       .order('game_date', { ascending: false })
-      .range(0, PAGE_SIZE - 1)
+    if (teamFilter !== ALL_TEAMS) q = q.eq('team_id', teamFilter)
+    const { data } = await q.range(0, PAGE_SIZE - 1)
     const rows = (data ?? []) as GameWithPitching[]
     setGames(rows)
     setHasMore(rows.length === PAGE_SIZE)
     setLoading(false)
-  }, [supabase])
+  }, [supabase, teamFilter])
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true)
-    const { data } = await supabase
+    let q = supabase
       .from('games')
       .select('*, at_bats(*), pitching_stats(*)')
       .order('game_date', { ascending: false })
-      .range(games.length, games.length + PAGE_SIZE - 1)
+    if (teamFilter && teamFilter !== ALL_TEAMS) q = q.eq('team_id', teamFilter)
+    const { data } = await q.range(games.length, games.length + PAGE_SIZE - 1)
     const rows = (data ?? []) as GameWithPitching[]
     setGames((prev) => [...prev, ...rows])
     setHasMore(rows.length === PAGE_SIZE)
     setLoadingMore(false)
-  }, [supabase, games.length])
+  }, [supabase, games.length, teamFilter])
 
   useEffect(() => { fetchGames() }, [fetchGames])
 
@@ -184,6 +202,8 @@ export default function GamesPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-bold text-accent">試合一覧</h1>
+          {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
+          {teamFilter !== null && <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />}
           {!loading && games.length > 0 && (
             <div className="flex gap-1">
               {/* S-4a: ボタン順序 リスト→表→月別 */}
@@ -370,6 +390,7 @@ export default function GamesPage() {
                     <GamesListCard
                       key={game.id}
                       game={game}
+                      teamName={multiTeam ? teamNameById.get((game as { team_id?: string }).team_id ?? '') ?? null : null}
                       confirmId={confirmId}
                       deletingId={deletingId}
                       onConfirm={setConfirmId}

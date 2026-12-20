@@ -25,6 +25,8 @@ interface Props {
   deletingId: string | null
   onConfirm: (id: string | null) => void
   onDelete: (id: string) => void
+  /** B-4c: 複数チーム所属のときだけ渡す（試合のチーム名を表示） */
+  teamName?: string | null
 }
 
 // ── ヘルパー関数 ──
@@ -69,7 +71,7 @@ function sortedAtBats(atBats: AtBat[]): AtBat[] {
 
 // ── コンポーネント ──
 
-export default function GamesListCard({ game, confirmId, deletingId, onConfirm, onDelete }: Props) {
+export default function GamesListCard({ game, confirmId, deletingId, onConfirm, onDelete, teamName }: Props) {
   const card = "bg-lv1 rounded-xl shadow-sm border border-s2"
   const memo     = memoPreview(game.notes)
   const order    = topBattingOrder(game.at_bats ?? [])
@@ -114,6 +116,7 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
             <div className="text-xs text-sub2 mt-0.5">
               {formatDate(game.game_date)}
               {game.stadium && <span className="ml-1.5">・ {game.stadium}</span>}
+              {teamName && <span className="ml-1.5">・ {teamName}</span>}
             </div>
             {/* メタ情報（打順・守備・投手サマリ・メモ） */}
             {hasMetaExtras && (
