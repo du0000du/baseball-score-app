@@ -25,11 +25,14 @@ export default function TeamSwitcher({
   teams,
   selected,
   onChange,
+  compact = false,
 }: {
   teams: TeamSwitcherOption[]
   selected: string
   /** 指定するとURLを書き換えずにこの関数を呼ぶ（クライアントで描画するページ用） */
   onChange?: (value: string) => void
+  /** U-3: 見出しの行に置くとき。幅を抑え、高さを44pxにそろえる */
+  compact?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -53,7 +56,7 @@ export default function TeamSwitcher({
       value={selected}
       onChange={(e) => handle(e.target.value)}
       aria-label="表示するチーム"
-      className="max-w-[12rem] truncate border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+      className={`truncate border border-s2 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme ${compact ? 'max-w-[9.5rem] h-11 rounded-xl pl-3 pr-7' : 'max-w-[12rem] rounded-lg px-3 py-1.5'}`}
     >
       <option value={ALL_TEAMS}>全チーム</option>
       {teams.map((t) => (
