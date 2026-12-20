@@ -23,9 +23,11 @@ export async function middleware(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // P-2: getUser() は毎回 Supabase Auth サーバーへ問い合わせる（往復が発生する）。
+  // getClaims() は JWT の署名を公開鍵（ES256 / JWKS、キャッシュされる）でローカル検証するので往復しない。
+  // 期限切れのセッションはここで更新され、cookie に書き戻される。
+  const { data } = await supabase.auth.getClaims()
+  const user = data?.claims ?? null
 
   const { pathname } = request.nextUrl
 
