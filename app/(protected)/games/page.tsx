@@ -10,6 +10,9 @@ import { type AtBat, type GameWithAtBats, type PitchingStat } from '@/lib/supaba
 import GamesCalendar from './_components/GamesCalendar'
 import GamesTableView from './_components/GamesTableView'
 import GamesListCard from './_components/GamesListCard'
+import PageHeader from '@/app/(protected)/_components/ui/PageHeader'
+import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
+import { CalendarDays, List, ListPlus, Plus, Table2 } from 'lucide-react'
 
 // M8-5 / R-4: pitching_stats を一括取得して投手サマリも算出
 interface GameWithPitching extends GameWithAtBats {
@@ -199,62 +202,39 @@ export default function GamesPage() {
 
   return (
     <div className="space-y-4">
-      {/* ヘッダー: スマホ幅で詰まらないよう3段に分ける（見出し＋登録 / チーム・表示切替 / まとめて操作） */}
+      {/* U-1: 共通ヘッダー（見出し＋登録＋「…」メニュー）→ チーム切り替え → 表示切り替え */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-accent whitespace-nowrap">試合一覧</h1>
-          <Link href="/games/new" className="shrink-0 whitespace-nowrap btn bg-theme hover:opacity-90 text-white px-4 py-2 rounded-lg text-sm font-medium">
-            ＋ 試合を登録
+        <PageHeader
+          title="試合一覧"
+          menu={[
+            { label: 'まとめて登録', href: '/games/bulk-new', icon: ListPlus },
+            { label: '成績をまとめて編集', href: '/games/bulk-stats', icon: Table2 },
+          ]}
+        >
+          <Link href="/games/new" className="btn h-11 inline-flex items-center gap-1.5 px-4 rounded-xl bg-theme hover:opacity-90 text-white text-sm font-medium whitespace-nowrap">
+            <Plus className="w-4 h-4" aria-hidden />
+            登録
           </Link>
-        </div>
+        </PageHeader>
 
-        {(teams.length > 1 || (!loading && games.length > 0)) && (
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
-            <div className="min-w-0">
-              {teamFilter !== null && <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />}
-            </div>
-            {!loading && games.length > 0 && (
-              <div className="flex gap-1 shrink-0">
-                {/* S-4a: ボタン順序 リスト→表→月別 */}
-              <button
-                onClick={() => changeViewMode('list')}
-                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-theme text-white border-theme'
-                    : 'bg-lv2 border-s2 text-sub2 hover:text-main'
-                }`}
-              >☰ リスト</button>
-              <button
-                onClick={() => changeViewMode('table')}
-                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
-                  viewMode === 'table'
-                    ? 'bg-theme text-white border-theme'
-                    : 'bg-lv2 border-s2 text-sub2 hover:text-main'
-                }`}
-              >📊 表</button>
-              <button
-                onClick={() => changeViewMode('calendar')}
-                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
-                  viewMode === 'calendar'
-                    ? 'bg-theme text-white border-theme'
-                    : 'bg-lv2 border-s2 text-sub2 hover:text-main'
-                }`}
-              >📅 月別</button>
-              </div>
-            )}
-          </div>
+        {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
+        {teams.length > 1 && teamFilter !== null && (
+          <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />
         )}
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* R-2: 一括登録（ベボレコ移行・複数試合まとめて入力） */}
-          <Link href="/games/bulk-new" className="whitespace-nowrap btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
-            📝 まとめて登録
-          </Link>
-          <Link href="/games/bulk-stats" className="whitespace-nowrap btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
-            📋 成績をまとめて編集
-          </Link>
-        </div>
+        {/* S-4a: 表示切り替え（リスト→表→月別） */}
+        {!loading && games.length > 0 && (
+          <SegmentedControl
+            ariaLabel="表示の切り替え"
+            value={viewMode}
+            onChange={changeViewMode}
+            options={[
+              { value: 'list', label: 'リスト', icon: List },
+              { value: 'table', label: '表', icon: Table2 },
+              { value: 'calendar', label: '月別', icon: CalendarDays },
+            ]}
+          />
+        )}
       </div>
 
       {/* ─── 検索・絞り込みバー ─── */}
@@ -291,24 +271,17 @@ export default function GamesPage() {
 
           {/* 結果フィルター + 球場フィルター */}
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {RESULT_FILTERS.map(({ value, label }) => (
-                <button
-                  key={value}
-                  onClick={() => {
-                    setResultFilter(value)
-                    sessionStorage.setItem('games_result', value)
-                  }}
-                  className={`px-3 py-1 text-xs rounded-lg border font-medium transition-colors ${
-                    resultFilter === value
-                      ? 'bg-theme text-white border-theme'
-                      : 'bg-lv2 border-s2 text-sub2 hover:text-main'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="勝敗で絞り込み"
+              size="sm"
+              block={false}
+              value={resultFilter}
+              onChange={v => {
+                setResultFilter(v)
+                sessionStorage.setItem('games_result', v)
+              }}
+              options={RESULT_FILTERS}
+            />
             {/* P-1: 期間フィルター */}
             {periodOptions.length > 0 && (
               <select
