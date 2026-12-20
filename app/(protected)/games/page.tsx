@@ -12,7 +12,7 @@ import GamesTableView from './_components/GamesTableView'
 import GamesListCard from './_components/GamesListCard'
 import PageHeader from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { CalendarDays, List, ListPlus, Plus, Table2 } from 'lucide-react'
+import { CalendarDays, List, ListPlus, Table2 } from 'lucide-react'
 
 // M8-5 / R-4: pitching_stats を一括取得して投手サマリも算出
 interface GameWithPitching extends GameWithAtBats {
@@ -202,7 +202,7 @@ export default function GamesPage() {
 
   return (
     <div className="space-y-4">
-      {/* U-1: 共通ヘッダー（見出し＋登録＋「…」メニュー）→ チーム切り替え → 表示切り替え */}
+      {/* U-1/U-2: 共通ヘッダー（見出し＋「…」メニュー）→ チーム切り替え → 表示切り替え。登録は右下のボタン */}
       <div className="space-y-3">
         <PageHeader
           title="試合一覧"
@@ -210,12 +210,7 @@ export default function GamesPage() {
             { label: 'まとめて登録', href: '/games/bulk-new', icon: ListPlus },
             { label: '成績をまとめて編集', href: '/games/bulk-stats', icon: Table2 },
           ]}
-        >
-          <Link href="/games/new" className="btn h-11 inline-flex items-center gap-1.5 px-4 rounded-xl bg-theme hover:opacity-90 text-on-theme text-sm font-medium whitespace-nowrap">
-            <Plus className="w-4 h-4" aria-hidden />
-            登録
-          </Link>
-        </PageHeader>
+        />
 
         {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
         {teams.length > 1 && teamFilter !== null && (

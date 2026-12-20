@@ -98,7 +98,7 @@ export default function GameDetailPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      {/* 戻るリンク + 試合登録ショートカット + 前後ナビ */}
+      {/* 戻るリンク + 複製して登録 + 前後ナビ（新規登録は右下のボタン） */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm flex items-center gap-1">
@@ -111,12 +111,6 @@ export default function GameDetailPage() {
               className="text-xs bg-lv2 text-main border border-s2 rounded-lg px-3 py-1.5 font-medium hover:bg-lv1 transition-colors"
             >
               複製して登録
-            </Link>
-            <Link
-              href="/games/new"
-              className="text-xs bg-theme text-on-theme rounded-lg px-3 py-1.5 font-medium hover:opacity-90 transition-opacity"
-            >
-              ＋ 新しい試合を登録
             </Link>
           </div>
         </div>

@@ -8,6 +8,7 @@ import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
 import TeamManager from './_TeamManager'
+import { LogOut } from 'lucide-react'
 
 // 2026-12 リニューアル: 野球の情景から作った4テーマ。見本の色は各テーマの実際の値（背景・カード・ボタン・強調）
 const THEME_OPTIONS: { value: Theme; label: string; concept: string; swatch: [string, string, string, string] }[] = [
@@ -27,6 +28,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
@@ -268,13 +270,39 @@ export default function SettingsPage() {
         <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-4">
           アカウント
         </h2>
-        <button
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="w-full border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 font-medium py-2.5 rounded-lg transition-colors text-sm btn"
-        >
-          {loggingOut ? 'ログアウト中...' : 'ログアウト'}
-        </button>
+        {/* U-2: 下部メニューから移したログアウト。誤タップを防ぐため確認を挟む */}
+        {!confirmLogout ? (
+          <button
+            type="button"
+            onClick={() => setConfirmLogout(true)}
+            className="w-full min-h-11 border border-s2 text-neg-t hover:bg-neg font-medium rounded-xl transition-colors text-sm btn inline-flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" aria-hidden />
+            ログアウト
+          </button>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-main">ログアウトしますか？この端末に保存した画面のデータも消えます。</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(false)}
+                disabled={loggingOut}
+                className="min-h-11 rounded-xl border border-s2 text-main text-sm font-medium btn"
+              >
+                やめる
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="min-h-11 rounded-xl bg-neg text-neg-t text-sm font-semibold btn"
+              >
+                {loggingOut ? 'ログアウト中...' : 'ログアウトする'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
