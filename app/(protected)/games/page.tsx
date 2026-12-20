@@ -12,7 +12,8 @@ import GamesTableView from './_components/GamesTableView'
 import GamesListCard from './_components/GamesListCard'
 import PageHeader from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { CalendarDays, List, ListPlus, Table2 } from 'lucide-react'
+import { CalendarDays, List, ListPlus, Search, SlidersHorizontal, Table2, X } from 'lucide-react'
+import BottomSheet from '@/app/(protected)/_components/ui/BottomSheet'
 
 // M8-5 / R-4: pitching_stats を一括取得して投手サマリも算出
 interface GameWithPitching extends GameWithAtBats {
@@ -45,6 +46,21 @@ type ResultFilter = 'all' | 'win' | 'loss' | 'draw'
 type ViewMode = 'list' | 'calendar' | 'table'
 
 const PAGE_SIZE = 50
+
+// U-3: 使用中の絞り込みを示す小さな札。× で外す
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={`${label} の絞り込みを外す`}
+      className="inline-flex items-center gap-1 h-8 pl-3 pr-2 rounded-full bg-lv1 border border-theme text-theme text-xs font-medium max-w-[12rem]"
+    >
+      <span className="truncate">{label}</span>
+      <X className="w-3.5 h-3.5 shrink-0" aria-hidden />
+    </button>
+  )
+}
 
 export default function GamesPage() {
   const [games, setGames] = useState<GameWithPitching[]>([])
@@ -161,6 +177,10 @@ export default function GamesPage() {
   }, [filteredGames])
 
   const isFiltered = searchText.trim() !== '' || resultFilter !== 'all' || stadiumFilter !== '' || periodFilter !== 'all'
+  // U-3: シートの中の絞り込み（勝敗・期間・球場）の使用数。検索欄は数えない
+  const activeFilterCount = (resultFilter !== 'all' ? 1 : 0) + (periodFilter !== 'all' ? 1 : 0) + (stadiumFilter !== '' ? 1 : 0)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const closeFilter = useCallback(() => setFilterOpen(false), [])
 
   // P-2: 一括リセット
   const resetFilters = () => {
@@ -210,12 +230,12 @@ export default function GamesPage() {
             { label: 'まとめて登録', href: '/games/bulk-new', icon: ListPlus },
             { label: '成績をまとめて編集', href: '/games/bulk-stats', icon: Table2 },
           ]}
-        />
-
-        {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
-        {teams.length > 1 && teamFilter !== null && (
-          <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />
-        )}
+        >
+          {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示）。U-3: 見出しの行に入れて縦を詰める */}
+          {teams.length > 1 && teamFilter !== null && (
+            <TeamSwitcher compact teams={teams} selected={teamFilter} onChange={setTeamFilter} />
+          )}
+        </PageHeader>
 
         {/* S-4a: 表示切り替え（リスト→表→月別） */}
         {!loading && games.length > 0 && (
@@ -232,44 +252,78 @@ export default function GamesPage() {
         )}
       </div>
 
-      {/* ─── 検索・絞り込みバー ─── */}
+      {/* ─── 検索 ＋ 絞り込み（U-3: 勝敗・期間・球場は下から出るシートへ） ─── */}
       {!loading && games.length > 0 && (
-        <div className="bg-lv1 rounded-xl border border-s2 p-3 space-y-2.5">
-          {/* テキスト検索 + 件数 */}
+        <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sub2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
-              </svg>
+            <label className="relative flex-1 min-w-0">
+              <span className="sr-only">対戦相手で検索</span>
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sub2" aria-hidden />
               <input
-                type="text"
+                type="search"
                 value={searchText}
                 onChange={e => setSearchText(e.target.value)}
-                placeholder="対戦相手で検索…"
-                className="w-full pl-9 pr-3 py-1.5 text-sm border border-s2 rounded-lg bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
+                placeholder="対戦相手で検索"
+                className="w-full h-11 pl-9 pr-3 text-sm border border-s2 rounded-xl bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
               />
-            </div>
-            {isFiltered && (
-              <>
-                <span className="text-xs text-sub2 whitespace-nowrap shrink-0">
-                  {filteredGames.length}件 / 全{games.length}件
-                </span>
-                <button
-                  onClick={resetFilters}
-                  className="text-xs text-theme underline underline-offset-2 whitespace-nowrap shrink-0 hover:opacity-70"
-                >
-                  リセット
-                </button>
-              </>
-            )}
+            </label>
+            <button
+              type="button"
+              onClick={() => setFilterOpen(true)}
+              aria-label={activeFilterCount > 0 ? `絞り込み（${activeFilterCount}件適用中）` : '絞り込み'}
+              className={`btn shrink-0 h-11 px-3 inline-flex items-center gap-1.5 rounded-xl border text-sm font-medium ${
+                activeFilterCount > 0 ? 'border-theme text-theme bg-lv1' : 'border-s2 text-sub1 bg-lv1 hover:text-main'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" aria-hidden />
+              絞り込み
+              {activeFilterCount > 0 && (
+                <span className="min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-theme text-on-theme text-[11px] font-bold">{activeFilterCount}</span>
+              )}
+            </button>
           </div>
 
-          {/* 結果フィルター + 球場フィルター */}
-          <div className="flex items-center gap-2 flex-wrap">
+          {/* 使用中の絞り込み（タップで外せる） */}
+          {isFiltered && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {resultFilter !== 'all' && (
+                <FilterChip label={RESULT_FILTERS.find(r => r.value === resultFilter)?.label ?? ''} onRemove={() => { setResultFilter('all'); sessionStorage.setItem('games_result', 'all') }} />
+              )}
+              {periodFilter !== 'all' && (
+                <FilterChip label={periodOptions.find(o => o.value === periodFilter)?.label ?? periodFilter} onRemove={() => { setPeriodFilter('all'); sessionStorage.setItem('games_period', 'all') }} />
+              )}
+              {stadiumFilter !== '' && (
+                <FilterChip label={stadiumFilter} onRemove={() => { setStadiumFilter(''); sessionStorage.setItem('games_stadium', '') }} />
+              )}
+              <span className="text-xs text-sub2 whitespace-nowrap ml-1">{filteredGames.length}件 / 全{games.length}件</span>
+              <button type="button" onClick={resetFilters} className="min-h-8 px-1 text-xs text-theme font-medium whitespace-nowrap">
+                すべて解除
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <BottomSheet
+        open={filterOpen}
+        onClose={closeFilter}
+        title="絞り込み"
+        footer={
+          <div className="flex gap-2">
+            <button type="button" onClick={resetFilters} className="btn h-11 px-4 rounded-xl border border-s2 text-sm font-medium text-main">
+              解除
+            </button>
+            <button type="button" onClick={closeFilter} className="btn flex-1 h-11 rounded-xl bg-theme text-on-theme text-sm font-semibold">
+              {filteredGames.length}件を表示
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-sub1">勝敗</p>
             <SegmentedControl
               ariaLabel="勝敗で絞り込み"
-              size="sm"
-              block={false}
               value={resultFilter}
               onChange={v => {
                 setResultFilter(v)
@@ -277,40 +331,45 @@ export default function GamesPage() {
               }}
               options={RESULT_FILTERS}
             />
-            {/* P-1: 期間フィルター */}
-            {periodOptions.length > 0 && (
+          </div>
+          {periodOptions.length > 0 && (
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium text-sub1">期間</span>
               <select
                 value={periodFilter}
                 onChange={e => {
                   setPeriodFilter(e.target.value)
                   sessionStorage.setItem('games_period', e.target.value)
                 }}
-                className="text-xs border border-s2 rounded-lg px-2 py-1 bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+                className="w-full h-11 border border-s2 rounded-xl px-3 bg-lv1 text-main text-sm focus:outline-none focus:ring-2 focus:ring-theme"
               >
-                <option value="all">期間: すべて</option>
+                <option value="all">すべて</option>
                 {periodOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
-            )}
-            {stadiums.length > 0 && (
+            </label>
+          )}
+          {stadiums.length > 0 && (
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium text-sub1">球場</span>
               <select
                 value={stadiumFilter}
                 onChange={e => {
                   setStadiumFilter(e.target.value)
                   sessionStorage.setItem('games_stadium', e.target.value)
                 }}
-                className="text-xs border border-s2 rounded-lg px-2 py-1 bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+                className="w-full h-11 border border-s2 rounded-xl px-3 bg-lv1 text-main text-sm focus:outline-none focus:ring-2 focus:ring-theme"
               >
-                <option value="">球場: すべて</option>
-                {stadiums.map(s => (
-                  <option key={s} value={s}>{s}</option>
+                <option value="">すべて</option>
+                {stadiums.map(st => (
+                  <option key={st} value={st}>{st}</option>
                 ))}
               </select>
-            )}
-          </div>
+            </label>
+          )}
         </div>
-      )}
+      </BottomSheet>
 
       {/* P-8: カレンダービュー */}
       {!loading && viewMode === 'calendar' && (
