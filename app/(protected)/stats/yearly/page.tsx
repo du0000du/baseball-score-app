@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient, getCachedUser } from '@/lib/supabase/server'
+import { cookies } from 'next/headers'
+import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
+import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import {
   calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP,
 } from '@/lib/stats'
@@ -63,16 +66,24 @@ const PIT_COLS: PitCol[] = [
 
 // ─── ページ ───────────────────────────────────────────────────────────────────
 
-export default async function YearlyStatsPage() {
+export default async function YearlyStatsPage(props: { searchParams: Promise<{ team?: string }> }) {
+  const searchParams = await props.searchParams
   const [supabase, user] = await Promise.all([createClient(), getCachedUser()])
 
-  const [{ data: gamesData }, { data: pitchingData }] = await Promise.all([
+  const [{ data: gamesData }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('games').select('*, at_bats(*)').eq('user_id', user!.id).order('game_date', { ascending: true }),
-    supabase.from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.user_id', user!.id),
+    supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.user_id', user!.id),
+    supabase.from('teams').select('id, name, status').eq('user_id', user!.id)
+      .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
+    cookies(),
   ])
 
-  const games = (gamesData ?? []) as GameWithAtBats[]
-  const pitching = (pitchingData ?? []) as (PitchingStat & { games: { season: number } })[]
+  // B-4c: 表示するチーム（URL ?team= → cookie → 全チーム）
+  const teams = (teamsData ?? []) as { id: string; name: string; status: 'active' | 'archived' }[]
+  const teamFilter = resolveTeamFilter(searchParams.team, cookieStore.get(TEAM_COOKIE)?.value, teams.map(t => t.id))
+  const games = filterByTeam((gamesData ?? []) as GameWithAtBats[], teamFilter)
+  const pitching = ((pitchingData ?? []) as (PitchingStat & { games: { season: number; team_id: string } })[])
+    .filter(p => teamFilter === ALL_TEAMS || p.games?.team_id === teamFilter)
 
   // 年度ごとに集計
   const seasons = Array.from(new Set(games.map(g => g.season))).sort((a, b) => b - a)
@@ -116,6 +127,8 @@ export default async function YearlyStatsPage() {
           ← 成績
         </Link>
         <h1 className="text-2xl font-bold text-accent">年度別成績</h1>
+        {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
+        <TeamSwitcher teams={teams} selected={teamFilter} />
       </div>
 
       {!hasBatting && !hasPitching && (
