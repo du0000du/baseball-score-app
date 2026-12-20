@@ -158,6 +158,12 @@ const TAB_LIST: { key: Tab; label: string }[] = [
   { key: 'analytics',  label: '分析' },
 ]
 
+// B-5: CSV の1セル。カンマ・改行・ダブルクォートを含む値（チーム名・対戦相手など）を囲む
+function csvCell(v: unknown): string {
+  const t = v === null || v === undefined ? '' : String(v)
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+}
+
 export default function StatsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
@@ -448,6 +454,23 @@ export default function StatsPage() {
   const draws = games.filter((g) => g.result === 'draw').length
   const winRate = (wins + losses) > 0 ? (wins / (wins + losses)).toFixed(3).replace(/^0/, '') : '---'
 
+  // B-5: チーム名の引き当て（CSV のチーム列・チーム別比較で使う）
+  const teamNameById = useMemo(() => new Map(teams.map(t => [t.id, t.name])), [teams])
+
+  // B-5: 全チーム表示かつ2チーム以上のとき、同じ期間・対戦相手条件でチームごとに集計する
+  const teamCompare = useMemo(() => {
+    if (teamFilter !== ALL_TEAMS || teams.length < 2) return []
+    return teams
+      .map(t => {
+        const tg = games.filter(g => g.team_id === t.id)
+        const w = tg.filter(g => g.result === 'win').length
+        const l = tg.filter(g => g.result === 'loss').length
+        const d = tg.filter(g => g.result === 'draw').length
+        return { id: t.id, name: t.name, games: tg.length, w, l, d, s: calcBattingStats(tg.flatMap(g => g.at_bats)) }
+      })
+      .filter(r => r.games > 0)
+  }, [teamFilter, teams, games])
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -690,6 +713,42 @@ export default function StatsPage() {
                 </div>
               )}
 
+              {/* B-5: チーム別比較（全チーム表示・2チーム以上のときだけ） */}
+              {teamCompare.length > 1 && (
+                <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
+                  <div className="px-5 py-4 border-b border-s2">
+                    <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">チーム別</h2>
+                  </div>
+                  <table className="w-full table-fixed text-xs">
+                    <thead>
+                      <tr className="text-sub2 border-b border-s2">
+                        <th className="w-[34%] text-left font-medium px-3 py-2">チーム</th>
+                        <th className="text-right font-medium px-1 py-2">試合</th>
+                        <th className="text-right font-medium px-1 py-2">打率</th>
+                        <th className="text-right font-medium px-1 py-2">OPS</th>
+                        <th className="text-right font-medium px-1 py-2">安打</th>
+                        <th className="text-right font-medium px-1 py-2 pr-3">打点</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teamCompare.map(r => (
+                        <tr key={r.id} className="border-b border-s2 last:border-0">
+                          <td className="px-3 py-2.5">
+                            <div className="truncate font-medium text-main">{r.name}</div>
+                            <div className="text-[10px] text-sub2">{r.w}勝{r.l}敗{r.d > 0 ? `${r.d}分` : ''}</div>
+                          </td>
+                          <td className="text-right px-1 py-2.5 text-main tabular-nums">{r.games}</td>
+                          <td className="text-right px-1 py-2.5 font-semibold text-main tabular-nums">{fmtAvg(r.s.avg)}</td>
+                          <td className="text-right px-1 py-2.5 text-main tabular-nums">{fmtAvg(r.s.ops)}</td>
+                          <td className="text-right px-1 py-2.5 text-main tabular-nums">{r.s.hits}</td>
+                          <td className="text-right px-1 py-2.5 pr-3 text-main tabular-nums">{r.s.rbi}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
                 <div className="px-5 py-4 border-b border-s2">
                   <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">打撃成績</h2>
@@ -745,10 +804,11 @@ export default function StatsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const headers = ['日付', '対戦相手', '打順', '結果', 'RBI', '方向', '最終カウント']
+                          const headers = ['日付', 'チーム', '対戦相手', '打順', '結果', 'RBI', '方向', '最終カウント']
                           const rows = games.flatMap(g =>
                             g.at_bats.map(ab => [
                               g.game_date,
+                              teamNameById.get(g.team_id) ?? '',
                               g.opponent,
                               ab.batting_order,
                               RESULT_TYPE_LABELS[ab.result_type] ?? ab.result_type,
@@ -759,7 +819,7 @@ export default function StatsPage() {
                                 : '',
                             ])
                           )
-                          const csv = [headers, ...rows].map(r => r.join(',')).join('\n')
+                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
                           const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
                           const url = URL.createObjectURL(blob)
                           const a = document.createElement('a')
@@ -1018,12 +1078,13 @@ export default function StatsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const headers = ['日付', '対戦相手', '結果', '投球回', '被安打', '被本塁打', '奪三振', '与四球', '与死球', '失点', '自責点', '投球数', '完投']
+                          const headers = ['日付', 'チーム', '対戦相手', '結果', '投球回', '被安打', '被本塁打', '奪三振', '与四球', '与死球', '失点', '自責点', '投球数', '完投']
                           const resultLabels: Record<string, string> = { win: '勝', loss: '敗', save: 'S', hold: 'H', none: '-' }
                           const rows = pitchingStats.map(ps => {
                             const g = games.find(gm => gm.id === ps.game_id)
                             return [
                               g?.game_date ?? '',
+                              (g && teamNameById.get(g.team_id)) ?? '',
                               g?.opponent ?? '',
                               resultLabels[ps.result] ?? '-',
                               formatIP(ps.innings_pitched),
@@ -1038,7 +1099,7 @@ export default function StatsPage() {
                               ps.complete_game ? '○' : '',
                             ]
                           })
-                          const csv = [headers, ...rows].map(r => r.join(',')).join('\n')
+                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
                           const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
                           const url = URL.createObjectURL(blob)
                           const a = document.createElement('a')
