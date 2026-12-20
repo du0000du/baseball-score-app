@@ -1,5 +1,15 @@
 import type { Config } from 'tailwindcss'
 
+// CSS 変数の色に、Tailwind の透明度指定（/10 など）を効かせる。
+// 透明度の指定がないふつうの色は、これまでどおり var(--x) のまま出す（古いブラウザでも色が消えない）。
+// /10 などを付けたときだけ color-mix を使う（iOS 16.2 以降の Safari などが対応）。
+type ColorArg = { opacityValue?: string }
+// Tailwind 3 は色に関数を渡せる（型定義は文字列のみなので、型だけ合わせる）
+const tok = (v: string) => ((({ opacityValue }: ColorArg) =>
+  opacityValue === undefined || opacityValue === '1' || opacityValue.startsWith('var(')
+    ? `var(${v})`
+    : `color-mix(in srgb, var(${v}) calc(${opacityValue} * 100%), transparent)`) as unknown as string)
+
 const config: Config = {
   darkMode: ['selector', ':is(.night, .board) &'],
   // 暗いテーマ = ナイター(.night)・スコアボード(.board)。デーゲーム(:root/.day)・グラウンド(.field)は明るいテーマ
@@ -12,25 +22,27 @@ const config: Config = {
     extend: {
       colors: {
         // ── Design token palette (CSS variable–backed) ──────────────
-        lv1:    'var(--bg_lv1)',        // bg: card / surface
-        lv2:    'var(--bg_lv2)',        // bg: page / subtle
-        theme:  'var(--theme)',         // interactive: buttons, active, focus
-        'on-theme': 'var(--on_theme)',  // text on bg-theme (button labels)
-        accent: 'var(--accent)',        // highlights: stats, scores, titles
-        main:   'var(--main_text)',     // text: primary
-        sub1:   'var(--sub_text_lv1)', // text: secondary
-        sub2:   'var(--sub_text_lv2)', // text: muted
-        s1:     'var(--stroke_lv1)',   // border: prominent
-        s2:     'var(--stroke_lv2)',   // border: subtle
+        // 2026-12: 色は CSS 変数で持つため、そのままでは bg-theme/10 のような透明度指定が
+        // 効かなかった（38か所が色なしになっていた）。color-mix で透明度を付けられるようにする。
+        lv1:    tok('--bg_lv1'),          // bg: card / surface
+        lv2:    tok('--bg_lv2'),          // bg: page / subtle
+        theme:  tok('--theme'),           // interactive: buttons, active, focus
+        'on-theme': tok('--on_theme'),    // text on bg-theme (button labels)
+        accent: tok('--accent'),          // highlights: stats, scores, titles
+        main:   tok('--main_text'),       // text: primary
+        sub1:   tok('--sub_text_lv1'),    // text: secondary
+        sub2:   tok('--sub_text_lv2'),    // text: muted
+        s1:     tok('--stroke_lv1'),      // border: prominent
+        s2:     tok('--stroke_lv2'),      // border: subtle
 
         // ── Semantic state tokens (mode-aware via CSS vars) ────────
         // Usage: bg-pos / text-pos-t  |  bg-neg / text-neg-t  |  bg-neu / text-neu-t
-        pos:     'var(--pos_bg)',    // positive state background (hit, win)
-        'pos-t': 'var(--pos_text)',  // positive state text
-        neg:     'var(--neg_bg)',    // negative state background (out, loss)
-        'neg-t': 'var(--neg_text)',  // negative state text
-        neu:     'var(--neu_bg)',    // neutral state background (draw, hold)
-        'neu-t': 'var(--neu_text)',  // neutral state text
+        pos:     tok('--pos_bg'),    // positive state background (hit, win)
+        'pos-t': tok('--pos_text'),  // positive state text
+        neg:     tok('--neg_bg'),    // negative state background (out, loss)
+        'neg-t': tok('--neg_text'),  // negative state text
+        neu:     tok('--neu_bg'),    // neutral state background (draw, hold)
+        'neu-t': tok('--neu_text'),  // neutral state text
 
         // ── Legacy palette (kept for green/field accents) ───────────
         field: {
