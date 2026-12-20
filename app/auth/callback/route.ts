@@ -1,10 +1,11 @@
-﻿import { createClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  // S-2: 戻り先は同一オリジン内のパスのみ許可（オープンリダイレクト対策）
+  const next = safeNextPath(searchParams.get('next'))
   const errorParam = searchParams.get('error')
   const errorDescription = searchParams.get('error_description')
 
@@ -35,10 +36,24 @@ export async function GET(request: Request) {
   return NextResponse.redirect(`${redirectUrl}/login?error=auth_callback_error`)
 }
 
+// S-2: リダイレクト先のホストはリクエスト自身の origin に固定する（x-forwarded-host は信用しない）
 function getBaseUrl(request: Request): string {
-  const forwardedHost = request.headers.get('x-forwarded-host')
-  const forwardedProto = request.headers.get('x-forwarded-proto') ?? 'https'
-  if (forwardedHost) return `${forwardedProto}://${forwardedHost}`
-  const { origin } = new URL(request.url)
-  return origin
+  return new URL(request.url).origin
+}
+
+// "/" で始まる同一サイト内のパスだけを許可する。
+// "//evil.com"（プロトコル相対）、"/\\evil.com"、"@evil.com"、制御文字などは既定値に置き換える。
+function safeNextPath(raw: string | null): string {
+  const fallback = '/dashboard'
+  if (!raw) return fallback
+  if (!raw.startsWith('/')) return fallback
+  if (raw.startsWith('//') || raw.startsWith('/\\')) return fallback
+  if (/[\u0000-\u001f\\]/.test(raw)) return fallback
+  try {
+    const u = new URL(raw, 'https://placeholder.invalid')
+    if (u.origin !== 'https://placeholder.invalid') return fallback
+    return u.pathname + u.search + u.hash
+  } catch {
+    return fallback
+  }
 }
