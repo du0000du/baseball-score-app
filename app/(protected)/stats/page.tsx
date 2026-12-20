@@ -4,11 +4,16 @@ import { useEffect, useState, useRef, useContext, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
+import { useTeams } from '@/app/(protected)/_components/TeamSelect'
+import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { RESULT_TYPE_LABELS, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supabase/types'
 import type { AtBat, BattingStats, Direction, Game, ResultType, PitchingStat } from '@/lib/supabase/types'
-import DirectionChart from '@/app/(protected)/_components/DirectionChart'
-import SprayChart from '@/app/(protected)/_components/SprayChart'
+// フェーズ4: 打球方向・スプレーチャートはタブを開いたときに読み込む（最初の表示を軽くする）
+const ChartLoading = () => <div className="py-12 text-center text-sm text-sub2">読み込み中...</div>
+const DirectionChart = dynamic(() => import('@/app/(protected)/_components/DirectionChart'), { loading: ChartLoading })
+const SprayChart = dynamic(() => import('@/app/(protected)/_components/SprayChart'), { loading: ChartLoading })
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import StatTooltip from '@/app/(protected)/_components/StatTooltip'
 
@@ -169,7 +174,16 @@ export default function StatsPage() {
   const [opponentFilter, setOpponentFilter] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
   // S-2: 通算成績（KPIカードの比較基準）
-  const [careerStats, setCareerStats] = useState<BattingStats | null>(null)
+  // B-4b: 通算の打席（チームで絞れるよう試合の team_id 付き）。集計は careerStats の useMemo で行う
+  const [careerAtBats, setCareerAtBats] = useState<(AtBat & { games: { team_id: string } | null })[] | null>(null)
+  // B-4b: 表示するチーム（cookie に保存された最後の選択 → 全チーム）
+  const { teams } = useTeams(supabase)
+  const [teamFilter, setTeamFilter] = useState<string>(ALL_TEAMS)
+  useEffect(() => {
+    if (teams.length === 0) return
+    const m = document.cookie.match(new RegExp(`(?:^|; )${TEAM_COOKIE}=([^;]*)`))
+    setTeamFilter(resolveTeamFilter(null, m ? decodeURIComponent(m[1]) : null, teams.map(t => t.id)))
+  }, [teams])
   const [tab, setTab] = useState<Tab>('season')
   const [tabVisible, setTabVisible] = useState(true)
   const [copiedFlash, setCopiedFlash] = useState(false)
@@ -242,11 +256,11 @@ export default function StatsPage() {
       const [{ data }, { data: ps }] = season === 'all'
         ? await Promise.all([
             supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: false }),
-            supabase.from('pitching_stats').select('*'),
+            supabase.from('pitching_stats').select('*, games!inner(team_id)'),
           ])
         : await Promise.all([
             supabase.from('games').select('*, at_bats(*)').eq('season', season).order('game_date', { ascending: false }),
-            supabase.from('pitching_stats').select('*, games!inner(season)').eq('games.season', season),
+            supabase.from('pitching_stats').select('*, games!inner(season, team_id)').eq('games.season', season),
           ])
       const gamesData = (data ?? []) as GameWithAtBats[]
       const psData = (ps ?? []) as PitchingStat[]
@@ -259,13 +273,21 @@ export default function StatsPage() {
   }, [supabase, season])
 
   // S-2: 通算打撃成績を1回だけ取得（KPIカードの比較基準として使う）
+  // B-4b / P-3: 集計に必要な列だけ取得し、チームの切り替えはメモリ上で行う（再取得しない）
   useEffect(() => {
     const fetchCareer = async () => {
-      const { data } = await supabase.from('at_bats').select('*')
-      if (data) setCareerStats(calcBattingStats(data as AtBat[]))
+      const { data } = await supabase
+        .from('at_bats')
+        .select('result_type, rbi_count, is_rbi, is_run, stolen_base_count, is_stolen_base, is_caught_stealing, games!inner(team_id)')
+      if (data) setCareerAtBats(data as unknown as (AtBat & { games: { team_id: string } | null })[])
     }
     fetchCareer()
   }, [supabase])
+  const careerStats = useMemo<BattingStats | null>(() => {
+    if (!careerAtBats) return null
+    const rows = teamFilter === ALL_TEAMS ? careerAtBats : careerAtBats.filter(a => a.games?.team_id === teamFilter)
+    return calcBattingStats(rows)
+  }, [careerAtBats, teamFilter])
 
   // S-3: sessionStorage からフィルタ状態を復元
   useEffect(() => {
@@ -357,7 +379,8 @@ export default function StatsPage() {
 
   const games = useMemo(() => {
     // allGames は game_date の降順
-    let gs = allGames
+    // B-4b: まずチームで絞る（以降の期間・対戦相手フィルタと全タブがこの結果を使う）
+    let gs = filterByTeam(allGames, teamFilter)
     if (opponentFilter) gs = gs.filter(g => g.opponent === opponentFilter)
     if (periodPreset === 'month') {
       const now = new Date()
@@ -370,7 +393,7 @@ export default function StatsPage() {
       gs = gs.slice(0, periodPreset === 'last5' ? 5 : 10)
     }
     return gs
-  }, [allGames, opponentFilter, periodPreset, customFrom, customTo])
+  }, [allGames, teamFilter, opponentFilter, periodPreset, customFrom, customTo])
 
   const pitchingStats = useMemo(() => {
     if (games.length === allGames.length) return allPitchingStats
@@ -448,6 +471,13 @@ export default function StatsPage() {
           ))}
         </select>
       </div>
+      {/* B-4b: チーム切り替え（チームが2つ以上のときだけ表示） */}
+      {teams.length > 1 && (
+        <div className="flex items-center gap-2 -mt-2">
+          <span className="text-xs text-sub2">チーム</span>
+          <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />
+        </div>
+      )}
 
       {/* S-3: 任意軸フィルタバー（全タブ横断） */}
       <div className="space-y-2">
