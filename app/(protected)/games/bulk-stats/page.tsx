@@ -594,7 +594,7 @@ export default function BulkStatsPage() {
             type="button"
             onClick={() => setTab(key)}
             className={`px-4 py-1.5 text-sm rounded-md transition-colors ${
-              tab === key ? 'bg-theme text-white font-medium shadow-sm' : 'text-sub2 hover:text-main'
+              tab === key ? 'bg-theme text-on-theme font-medium shadow-sm' : 'text-sub2 hover:text-main'
             }`}
           >
             {label}
@@ -618,7 +618,7 @@ export default function BulkStatsPage() {
           <div className="text-4xl mb-3">⚾</div>
           <p className="text-main font-semibold">該当する試合がありません</p>
           <p className="text-sub2 text-sm mt-1">先に試合を登録してください</p>
-          <Link href="/games/bulk-new" className="inline-block mt-4 px-5 py-2.5 rounded-lg bg-theme text-white text-sm font-semibold">
+          <Link href="/games/bulk-new" className="inline-block mt-4 px-5 py-2.5 rounded-lg bg-theme text-on-theme text-sm font-semibold">
             試合をまとめて登録 →
           </Link>
         </div>
@@ -671,7 +671,7 @@ export default function BulkStatsPage() {
               type="button"
               onClick={handleSave}
               disabled={saving || dirtyCount === 0}
-              className="bg-theme text-white rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              className="bg-theme text-on-theme rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {saving ? '保存中...' : dirtyCount > 0 ? `${dirtyCount}試合分を保存` : '変更なし'}
             </button>

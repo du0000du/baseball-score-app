@@ -138,7 +138,7 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-medium text-main truncate">{t.name}</span>
                       {t.is_default && (
-                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-theme text-white">既定</span>
+                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-theme text-on-theme">既定</span>
                       )}
                       {archived && (
                         <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neu text-neu-t">退団</span>
@@ -186,7 +186,7 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
         <button
           onClick={handleAdd}
           disabled={busy || !validName(newName)}
-          className="shrink-0 bg-theme hover:opacity-90 disabled:opacity-50 text-white font-medium px-4 py-2 rounded-lg text-sm btn"
+          className="shrink-0 bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium px-4 py-2 rounded-lg text-sm btn"
         >
           追加
         </button>

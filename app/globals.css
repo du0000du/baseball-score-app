@@ -13,136 +13,88 @@
 /*           neu = neutral(draw)                                        */
 /* ─────────────────────────────────────────────────────────────────── */
 
-/* ── Light mode ──────────────────────────────────────────────────── */
-:root {
-  /* Surface */
-  --bg_lv1:       #FFFFFF;    /* card, modal, form surface          */
-  --bg_lv2:       #EEF1F5;    /* page canvas                        */
+/* ── テーマ（2026-12 リニューアル：野球の情景から作った4テーマ） ─────── */
+/* 文字色は本文 4.5:1 以上（WCAG AA）を満たすよう計算して決めている        */
+/* --on_theme = --theme 色の上に置く文字色（ボタンの文字など）              */
 
-  /* Brand */
-  --theme:        #3474CE;    /* CTA / focus / active nav           */
-  --accent:       #FF6B6A;    /* titles / KPI numbers               */
-
-  /* Text */
-  --main_text:    #333333;    /* primary body                       */
-  --sub_text_lv1: #666666;    /* labels / secondary                 */
-  --sub_text_lv2: #999999;    /* captions / timestamps              */
-
-  /* Border */
-  --stroke_lv1:   #BBBBBB;    /* prominent dividers                 */
-  --stroke_lv2:   #DCDCDC;    /* card outlines / subtle             */
-
-  /* State — positive (hit, win, save) */
-  --pos_bg:       #D1FAE5;    /* green-100 equiv                    */
-  --pos_text:     #065F46;    /* green-800 — high contrast          */
-
-  /* State — negative (out, loss) */
-  --neg_bg:       #FEE2E2;    /* red-100 equiv                      */
-  --neg_text:     #991B1B;    /* red-800                            */
-
-  /* State — neutral (draw, hold) */
-  --neu_bg:       #FEF9C3;    /* yellow-100 equiv                   */
-  --neu_text:     #92400E;    /* yellow-800                         */
+/* デーゲーム（既定）：晴れた日の球場。白い光と青空、屋外でも読める高コントラスト */
+:root, .day {
+  --bg_lv1:       #FFFFFF;
+  --bg_lv2:       #F2F4F7;
+  --theme:        #1D5FC2;    /* 青空 */
+  --on_theme:     #FFFFFF;
+  --accent:       #C2410C;    /* 白球の縫い目 */
+  --main_text:    #1B2330;
+  --sub_text_lv1: #4A5566;
+  --sub_text_lv2: #626D7E;
+  --stroke_lv1:   #B9C1CD;
+  --stroke_lv2:   #E0E5EB;
+  --pos_bg:       #DCF2E4;
+  --pos_text:     #14653A;
+  --neg_bg:       #FCE3E0;
+  --neg_text:     #A8261B;
+  --neu_bg:       #FBF0D5;
+  --neu_text:     #8A5A00;
 }
 
-/* ── Dark mode ───────────────────────────────────────────────────── */
-.dark {
-  /* Surface */
-  --bg_lv1:       #1E2530;    /* card — slightly lighter than page  */
-  --bg_lv2:       #141920;    /* page canvas — deepest dark         */
-
-  /* Brand */
-  --theme:        #7AABDE;    /* lighter blue — readable on dark    */
-  --accent:       #FF9796;    /* lighter coral                      */
-
-  /* Text */
-  --main_text:    #E2E8F0;    /* primary — cool white               */
-  --sub_text_lv1: #A0AABA;    /* secondary                          */
-  --sub_text_lv2: #6E7888;    /* muted                              */
-
-  /* Border */
-  --stroke_lv1:   #4B5563;    /* prominent                          */
-  --stroke_lv2:   #2D3748;    /* subtle — tighter than light        */
-
-  /* State — positive (dark-safe tints) */
-  --pos_bg:       rgba(5, 150, 105, 0.18);
-  --pos_text:     #6EE7B7;    /* green-300 — readable on dark bg    */
-
-  /* State — negative */
-  --neg_bg:       rgba(185, 28, 28, 0.18);
-  --neg_text:     #FCA5A5;    /* red-300                            */
-
-  /* State — neutral */
-  --neu_bg:       rgba(146, 64, 14, 0.18);
-  --neu_text:     #FDE68A;    /* yellow-200                         */
+/* ナイター：照明に照らされた夜の球場。深い紺に、照明の白と電光の黄色 */
+.night {
+  --bg_lv1:       #151E2D;
+  --bg_lv2:       #0B1220;
+  --theme:        #5AA2FF;    /* 照明に浮かぶ青 */
+  --on_theme:     #0B1220;
+  --accent:       #FFC547;    /* 電光掲示の黄色 */
+  --main_text:    #E8EDF5;
+  --sub_text_lv1: #AAB5C5;
+  --sub_text_lv2: #8691A2;
+  --stroke_lv1:   #3A4659;
+  --stroke_lv2:   #243044;
+  --pos_bg:       rgba(52, 211, 153, 0.16);
+  --pos_text:     #5FE0A0;
+  --neg_bg:       rgba(248, 113, 113, 0.16);
+  --neg_text:     #FF8A80;
+  --neu_bg:       rgba(251, 191, 36, 0.16);
+  --neu_text:     #FFD27A;
 }
 
-/* ── ABEMA theme ──────────────────────────────────────────────────── */
-/* デザイン参照: ABEMA DESIGN.md                                       */
-/* 純黒背景・ABEMAグリーン(#00b900)/ピンク(#ff0077)・ゴシック体         */
-.abema {
-  /* Surface */
-  --bg_lv1:       #1a1a1a;               /* カード / モーダル (ABEMA Surface)  */
-  --bg_lv2:       #000000;               /* ページ背景 (純黒)                  */
-
-  /* Brand */
-  --theme:        #00b900;               /* CTA / active (ABEMA Green)         */
-  --accent:       #ff0077;               /* タイトル / KPI (ABEMA Pink)        */
-
-  /* Text */
-  --main_text:    #ffffff;               /* 本文テキスト (Text Primary)        */
-  --sub_text_lv1: rgba(255,255,255,0.7); /* 補足テキスト (Text Secondary)      */
-  --sub_text_lv2: rgba(255,255,255,0.38);/* キャプション (Text Disabled)       */
-
-  /* Border */
-  --stroke_lv1:   rgba(255,255,255,0.2); /* 強調罫線                           */
-  --stroke_lv2:   rgba(255,255,255,0.12);/* カード枠線 (ABEMA Border)          */
-
-  /* State — positive (ABEMA Green 系) */
-  --pos_bg:       rgba(0,185,0,0.18);
-  --pos_text:     #4dff4d;
-
-  /* State — negative (ABEMA Danger 系) */
-  --neg_bg:       rgba(229,57,53,0.18);
-  --neg_text:     #ff6b6b;
-
-  /* State — neutral (ABEMA Warning 系) */
-  --neu_bg:       rgba(255,152,0,0.18);
-  --neu_text:     #ffb74d;
+/* スコアボード：外野の手書きスコアボード。深緑の板に、チョークの白と電球の琥珀 */
+.board {
+  --bg_lv1:       #173B2C;
+  --bg_lv2:       #0F2A1F;
+  --theme:        #F3A53C;    /* 電球の琥珀色 */
+  --on_theme:     #10261C;
+  --accent:       #FFE08A;    /* 点灯したランプ */
+  --main_text:    #EEF4EF;    /* チョークの白 */
+  --sub_text_lv1: #B6CABD;
+  --sub_text_lv2: #8FAA99;
+  --stroke_lv1:   #3F6552;
+  --stroke_lv2:   #26493A;
+  --pos_bg:       rgba(147, 230, 180, 0.14);
+  --pos_text:     #93E6B4;
+  --neg_bg:       rgba(255, 161, 144, 0.14);
+  --neg_text:     #FFA190;
+  --neu_bg:       rgba(255, 224, 138, 0.14);
+  --neu_text:     #FFE08A;
 }
 
-/* ── Nintendo-inspired (NTD) theme ───────────────────────────────── */
-/* 参照: store-jp.nintendo.com 実測値（2026-05-10）                    */
-/* 純白背景 × 任天堂レッド(#e60012) × store-black/gray 温系パレット   */
-.nintendo {
-  /* Surface */
-  --bg_lv1:       #f0f0f0;               /* カード (store-lightgray)           */
-  --bg_lv2:       #ffffff;               /* ページ背景（純白）                 */
-
-  /* Brand */
-  --theme:        #e60012;               /* CTA / active（任天堂レッド）       */
-  --accent:       #e60012;               /* タイトル / KPI ← ストアバッジ同色 */
-
-  /* Text — store実測値（温かみのある赤みグレー） */
-  --main_text:    #231e1e;               /* 本文 (store-black = rgb(35,30,30)) */
-  --sub_text_lv1: #918787;               /* ラベル (store-gray1 = rgb(145,135,135)) */
-  --sub_text_lv2: #b8b0b0;               /* キャプション (gray1/gray2中間値)  */
-
-  /* Border — 温かみグレー統一 */
-  --stroke_lv1:   #d0c8c8;               /* 強調罫線                           */
-  --stroke_lv2:   #f0f0f0;               /* カード枠線 (store-lightgray)       */
-
-  /* State — positive */
-  --pos_bg:       #dcfce7;
-  --pos_text:     #166534;
-
-  /* State — negative（Nintendo Red 系） */
-  --neg_bg:       rgba(230, 0, 18, 0.10);
-  --neg_text:     #e60012;               /* 正確なストアレッドに統一           */
-
-  /* State — neutral */
-  --neu_bg:       #fef9c3;
-  --neu_text:     #92400e;
+/* グラウンド：内野の黒土と外野の芝。温かい砂色に、芝の緑と土の赤茶 */
+.field {
+  --bg_lv1:       #FFFDF8;
+  --bg_lv2:       #F3ECE1;    /* 内野の砂 */
+  --theme:        #2E6B39;    /* 外野の芝 */
+  --on_theme:     #FFFFFF;
+  --accent:       #A3441C;    /* 黒土・クレイ */
+  --main_text:    #2B241F;
+  --sub_text_lv1: #5A5047;
+  --sub_text_lv2: #716659;
+  --stroke_lv1:   #CDBFAE;
+  --stroke_lv2:   #E6DCCD;
+  --pos_bg:       #E1EFDC;
+  --pos_text:     #245C2E;
+  --neg_bg:       #F8E2D8;
+  --neg_text:     #9A3412;
+  --neu_bg:       #F5EBCD;
+  --neu_text:     #7A5600;
 }
 
 @layer base {
@@ -157,50 +109,18 @@
     font-size: 1.0625rem; /* 17px: スマホ可読性向上 (Q-5) */
   }
 
-  /* ── Form elements: override browser-default white in dark mode ── */
-  .dark select,
-  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
-  .dark textarea {
+  /* ── 暗いテーマ（ナイター・スコアボード）: フォーム要素の既定の白を上書き ── */
+  :is(.night, .board) select,
+  :is(.night, .board) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
+  :is(.night, .board) textarea {
     background-color: var(--bg_lv1);
     color: var(--main_text);
     color-scheme: dark;
   }
 
-  .dark select option {
+  :is(.night, .board) select option {
     background-color: var(--bg_lv1);
     color: var(--main_text);
-  }
-
-  /* ── ABEMA テーマ: フォントファミリー ────────────────────────────── */
-  .abema {
-    font-family: "Hiragino Sans", "BIZ UDGothic", Meiryo, sans-serif;
-  }
-
-  /* ── ABEMA テーマ: フォーム要素のカラースキーム強制 ──────────────── */
-  .abema select,
-  .abema input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
-  .abema textarea {
-    background-color: var(--bg_lv1);
-    color: var(--main_text);
-    color-scheme: dark;
-  }
-
-  .abema select option {
-    background-color: var(--bg_lv1);
-    color: var(--main_text);
-  }
-
-  /* ── NTD テーマ: フォントファミリー（ストア実測スタック） ──────── */
-  .nintendo {
-    font-family: "YakuHanJP", "Roboto", "Hiragino Kaku Gothic ProN",
-                 "ヒラギノ角ゴ ProN W3", "Noto Sans JP", Arial, sans-serif;
-    letter-spacing: 0.01em;
-  }
-
-  /* ── 球団テーマ: 共通フォントスタック（ゴシック体） ─────────────── */
-  .hnf, .htg, .tys, .trg {
-    font-family: "Hiragino Kaku Gothic ProN", "ヒラギノ角ゴ ProN W3",
-                 "BIZ UDGothic", Meiryo, sans-serif;
   }
 
   /* Q-8: iOS Safari のズーム防止 — font-size を 16px 以上に強制 */
@@ -256,142 +176,4 @@
 }
 .animate-fade-in-out {
   animation: fade-in-out 0.8s ease forwards;
-}
-
-/* ── HNF theme (北海道日本ハムファイターズ) ──────────────────────── */
-/* 参照: fighters.co.jp 実測値（2026-05-10）                           */
-/* ファイターズブルー(#006298) × クリーンホワイト基調                  */
-.hnf {
-  /* Surface */
-  --bg_lv2:       #f5f7fa;               /* ページ背景（薄ブルー系）           */
-  --bg_lv1:       #ffffff;               /* カード / モーダル                  */
-
-  /* Brand */
-  --theme:        #006298;               /* ファイターズネイビー (CTA/active)  */
-  --accent:       #006da2;               /* 明るめブルー (KPI/リンク)          */
-
-  /* Text */
-  --main_text:    #212121;               /* 本文 (実測 body text)              */
-  --sub_text_lv1: #4c4c4c;               /* ラベル (スコアボードヘッダー色)    */
-  --sub_text_lv2: #888888;               /* キャプション                       */
-
-  /* Border */
-  --stroke_lv1:   #006298;               /* 強調罫線 (ブランドカラー)          */
-  --stroke_lv2:   #d4e6f0;               /* カード枠線 (淡ブルー)              */
-
-  /* State — positive */
-  --pos_bg:       #d1fae5;
-  --pos_text:     #065f46;
-
-  /* State — negative */
-  --neg_bg:       rgba(0, 98, 152, 0.10);
-  --neg_text:     #cc2200;
-
-  /* State — neutral */
-  --neu_bg:       rgba(255, 204, 0, 0.18);
-  --neu_text:     #7a5c00;
-}
-
-/* ── HTG theme (阪神タイガース) ──────────────────────────────────── */
-/* 参照: m.hanshintigers.jp 実測値（2026-05-10 再設計）                */
-/* タイガースブラック(#1a1a1a) × タイガースイエロー(#f5c400)           */
-/* H3セクションヘッダー: 黒bg+白文字 → --theme=black                  */
-/* ナビ強調: 黄グラデ(#ffea01) → --accent=gold                        */
-.htg {
-  /* Surface */
-  --bg_lv2:       #faf9f5;               /* ページ背景 (クリーム白)            */
-  --bg_lv1:       #ffffff;               /* カード                             */
-
-  /* Brand — 黒ベース + 黄アクセント (公式HPのH3/フッター実測値)       */
-  --theme:        #1a1a1a;               /* タイガースブラック (CTA/active)    */
-  --accent:       #f5c400;               /* タイガースゴールド (KPI/強調)      */
-
-  /* Text */
-  --main_text:    #1a1a1a;               /* 本文 (near-black)                  */
-  --sub_text_lv1: #555555;               /* ラベル                             */
-  --sub_text_lv2: #888888;               /* キャプション                       */
-
-  /* Border */
-  --stroke_lv1:   #1a1a1a;               /* 強調罫線 (タイガースブラック)      */
-  --stroke_lv2:   #eeeeee;               /* カード枠線                         */
-
-  /* State — positive (タイガースイエロー薄め = 勝利感) */
-  --pos_bg:       rgba(255, 225, 0, 0.22);/* 実測 #ffe100 薄め                 */
-  --pos_text:     #7a5000;               /* gold-dark                          */
-
-  /* State — negative (レッドを維持) */
-  --neg_bg:       rgba(215, 21, 24, 0.10);
-  --neg_text:     #d71518;               /* タイガースレッド                   */
-
-  /* State — neutral */
-  --neu_bg:       #f0f0f0;
-  --neu_text:     #555555;
-}
-
-/* ── TYS theme (東京ヤクルトスワローズ) ─────────────────────────── */
-/* 参照: yakult-swallows.co.jp 実測値（2026-05-10）                    */
-/* スワローズネイビー(#040730) × スワローズレッド(#c8102e)             */
-.tys {
-  /* Surface */
-  --bg_lv2:       #f2f3f4;               /* ページ背景 (カレンダーヘッダー色)  */
-  --bg_lv1:       #ffffff;               /* カード                             */
-
-  /* Brand */
-  --theme:        #040730;               /* スワローズネイビー (CTA/active)    */
-  --accent:       #c8102e;               /* スワローズレッド (KPI/強調)        */
-
-  /* Text */
-  --main_text:    #040730;               /* 本文 (実測 link/primary color)     */
-  --sub_text_lv1: #737a8c;               /* ラベル (実測 lose-label color)     */
-  --sub_text_lv2: #a0a8b8;               /* キャプション (上記の薄め)          */
-
-  /* Border */
-  --stroke_lv1:   #040730;               /* 強調罫線 (ネイビー)                */
-  --stroke_lv2:   #dde0e8;               /* カード枠線 (淡ネイビー)            */
-
-  /* State — positive */
-  --pos_bg:       #d1fae5;
-  --pos_text:     #065f46;
-
-  /* State — negative */
-  --neg_bg:       rgba(200, 16, 46, 0.10);
-  --neg_text:     #c8102e;
-
-  /* State — neutral */
-  --neu_bg:       rgba(4, 7, 48, 0.08);
-  --neu_text:     #040730;
-}
-
-/* ── TRG theme (東北楽天ゴールデンイーグルス) ───────────────────── */
-/* 参照: rakuteneagles.jp 実測値（2026-05-10）                         */
-/* イーグルスクリムゾン(#870011) × イーグルスゴールド(#f6ab00)        */
-.trg {
-  /* Surface */
-  --bg_lv2:       #f4f4f4;               /* ページ背景 (実測 card bg)          */
-  --bg_lv1:       #ffffff;               /* カード                             */
-
-  /* Brand */
-  --theme:        #870011;               /* イーグルスクリムゾン (CTA/active)  */
-  --accent:       #f6ab00;               /* イーグルスゴールド (KPI/強調)      */
-
-  /* Text */
-  --main_text:    #262626;               /* 本文 (ナビダーク = 実態の本文色)   */
-  --sub_text_lv1: #4c4c4c;               /* ラベル (スコアボードヘッダー色)    */
-  --sub_text_lv2: #888888;               /* キャプション                       */
-
-  /* Border */
-  --stroke_lv1:   #870011;               /* 強調罫線 (クリムゾン)              */
-  --stroke_lv2:   #e0e0e0;               /* カード枠線                         */
-
-  /* State — positive (ゴールド薄め) */
-  --pos_bg:       rgba(246, 171, 0, 0.18);
-  --pos_text:     #7a5000;
-
-  /* State — negative */
-  --neg_bg:       rgba(135, 0, 17, 0.10);
-  --neg_text:     #870011;
-
-  /* State — neutral */
-  --neu_bg:       #f4f4f4;
-  --neu_text:     #4c4c4c;
 }

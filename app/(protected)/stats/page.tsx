@@ -517,7 +517,7 @@ export default function StatsPage() {
           >
             <span>絞り込み</span>
             {activeFilterCount > 0 && (
-              <span className="bg-theme text-white text-[10px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
+              <span className="bg-theme text-on-theme text-[10px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
@@ -564,7 +564,7 @@ export default function StatsPage() {
                     onClick={() => setPeriodPreset(p)}
                     className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
                       periodPreset === p
-                        ? 'bg-theme border-theme text-white font-medium'
+                        ? 'bg-theme border-theme text-on-theme font-medium'
                         : 'bg-lv2 border-s2 text-sub1 hover:text-main'
                     }`}
                   >
@@ -839,8 +839,8 @@ export default function StatsPage() {
                         type="button"
                         onClick={() => {
                           const label = season === 'all' ? '通算' : `${season}年`
-                          const prefix = theme === 'abema' ? '📺' : '⚾'
-                          const themeLine = theme === 'abema' ? ' #ABEMA' : ''
+                          const prefix = '⚾'
+                          const themeLine = ''
                           const text = `${prefix}【${label}シーズン成績】\n打率 ${fmtAvg(stats.avg)} / OPS ${fmtDec(stats.ops, 3).replace(/^0/, '')}\n${stats.hits}安打 ${stats.hrs}本塁打 ${stats.rbi}打点\n#草野球 #baseball${themeLine}`
                           navigator.clipboard.writeText(text).then(() => {
                             setCopiedFlash(true)
@@ -944,7 +944,7 @@ export default function StatsPage() {
                         onClick={() => setLogFilter(value)}
                         className={`px-3 py-1 text-xs rounded-lg border font-medium transition-colors ${
                           logFilter === value
-                            ? 'bg-theme text-white border-theme'
+                            ? 'bg-theme text-on-theme border-theme'
                             : 'bg-lv1 border-s2 text-sub2 hover:text-main'
                         }`}
                       >
@@ -1118,8 +1118,8 @@ export default function StatsPage() {
                         type="button"
                         onClick={() => {
                           const label = season === 'all' ? '通算' : `${season}年`
-                          const prefix = theme === 'abema' ? '📺' : '⚾'
-                          const themeLine = theme === 'abema' ? ' #ABEMA' : ''
+                          const prefix = '⚾'
+                          const themeLine = ''
                           const text = `${prefix}【${label} 投手成績】\n防御率 ${fmtERA(pStats.era)} / WHIP ${fmtDec(pStats.whip, 2)} / K/9 ${fmtDec(pStats.k9, 1)}\n${pStats.games}登板 ${pStats.wins}勝${pStats.losses}敗 ${formatIP(pStats.innings_pitched)}回 ${pStats.strikeouts}奪三振\n#草野球 #baseball${themeLine}`
                           navigator.clipboard.writeText(text).then(() => {
                             setCopiedFlash(true)

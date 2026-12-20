@@ -36,7 +36,7 @@ export default function Nav() {
 
   const sidebarLinkClass = (href: string) =>
     isActive(href)
-      ? 'bg-white/20 text-white dark:bg-theme/20 dark:text-theme'
+      ? 'bg-white/20 text-on-theme dark:bg-theme/20 dark:text-theme'
       : 'text-white/70 hover:bg-white/10 hover:text-white dark:text-sub1 dark:hover:bg-lv2 dark:hover:text-main'
 
   return (
@@ -80,7 +80,7 @@ export default function Nav() {
       {/* デスクトップ: 左サイドバー */}
       <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 bg-theme dark:bg-lv2 border-r border-theme/30 dark:border-s2 shadow-xl z-10">
         <div className="px-6 py-5 border-b border-theme/30 dark:border-s2">
-          <span className="text-white dark:text-theme font-bold text-xl tracking-tight">⚾ 草野球記録</span>
+          <span className="text-on-theme dark:text-theme font-bold text-xl tracking-tight">⚾ 草野球記録</span>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">

@@ -114,7 +114,7 @@ export default function GameDetailPage() {
             </Link>
             <Link
               href="/games/new"
-              className="text-xs bg-theme text-white rounded-lg px-3 py-1.5 font-medium hover:opacity-90 transition-opacity"
+              className="text-xs bg-theme text-on-theme rounded-lg px-3 py-1.5 font-medium hover:opacity-90 transition-opacity"
             >
               ＋ 新しい試合を登録
             </Link>
@@ -124,7 +124,7 @@ export default function GameDetailPage() {
       </div>
 
       {/* 試合ヘッダー */}
-      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 rounded-xl p-4 text-white dark:text-main">
+      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 rounded-xl p-4 text-on-theme dark:text-main">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm text-white/80 dark:text-sub1">{formatDate(game.game_date)}</div>
@@ -201,7 +201,7 @@ export default function GameDetailPage() {
                     setIsEditingNote(false)
                     setTimeout(() => setSavedMemo(false), 2000)
                   }}
-                  className="text-xs bg-theme text-white px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  className="text-xs bg-theme text-on-theme px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   {savingMemo ? '保存中...' : '保存'}
                 </button>
@@ -242,7 +242,7 @@ export default function GameDetailPage() {
           className={`flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm ${
             pitching
               ? 'bg-lv2 text-main border border-s2'
-              : 'bg-theme text-white'
+              : 'bg-theme text-on-theme'
           }`}
         >
           <span className="text-2xl leading-none">⚾</span>

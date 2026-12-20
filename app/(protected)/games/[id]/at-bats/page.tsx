@@ -195,7 +195,7 @@ function CountSelector({
             onClick={() => onChange(n)}
             className={`w-9 h-9 rounded-lg border text-sm font-medium transition-all ${
               value === n
-                ? 'bg-theme/100 border-theme dark:bg-theme dark:border-theme/30 text-white'
+                ? 'bg-theme/100 border-theme dark:bg-theme dark:border-theme/30 text-on-theme'
                 : 'border-s2 text-sub1 hover:border-theme/50 hover:bg-theme/10'
             }`}
           >
@@ -517,7 +517,7 @@ export default function AtBatsPage() {
         <div className="flex gap-2">
           <Link
             href={`/games/${gameId}/pitching`}
-            className="flex-1 text-center py-1.5 text-xs font-medium bg-theme hover:opacity-90 text-white rounded-lg"
+            className="flex-1 text-center py-1.5 text-xs font-medium bg-theme hover:opacity-90 text-on-theme rounded-lg"
           >
             ⚾ 投球入力
           </Link>
@@ -530,7 +530,7 @@ export default function AtBatsPage() {
         </div>
       </div>
 
-      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 text-white rounded-xl p-4">
+      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 text-on-theme rounded-xl p-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-sm text-white/80 dark:text-sub1">{formatDate(game.game_date)}</div>
@@ -616,7 +616,7 @@ export default function AtBatsPage() {
               }}
                 className={`py-3 rounded-lg text-sm font-bold border-2 transition-all ${
                   battingOrder === n
-                    ? 'bg-theme border-theme dark:border-theme/30 text-white'
+                    ? 'bg-theme border-theme dark:border-theme/30 text-on-theme'
                     : 'border-s2 text-sub1 hover:border-theme/50 hover:bg-theme/10'
                 }`}
               >
@@ -641,7 +641,7 @@ export default function AtBatsPage() {
                 title={full}
                 className={`py-2.5 rounded-lg border text-sm font-bold transition-colors ${
                   fieldingPosition === value
-                    ? 'bg-theme border-theme text-white'
+                    ? 'bg-theme border-theme text-on-theme'
                     : 'bg-lv2 border-s2 text-main hover:bg-lv1'
                 }`}
               >
@@ -1003,7 +1003,7 @@ export default function AtBatsPage() {
                 onClick={() => setIsRun(!isRun)}
                 className={`w-9 h-9 rounded-lg border flex items-center justify-center cursor-pointer transition-all ${
                   isRun
-                    ? 'bg-theme border-theme dark:border-theme/30 text-white'
+                    ? 'bg-theme border-theme dark:border-theme/30 text-on-theme'
                     : 'border-s2 text-sub2 hover:border-theme/50 hover:bg-theme/10'
                 }`}
               >
@@ -1041,7 +1041,7 @@ export default function AtBatsPage() {
             type="button"
             onClick={handleSubmit}
             disabled={submitting || !battingOrder || !resultType}
-            className={`flex-1 text-white py-4 rounded-xl font-bold text-lg transition-colors disabled:opacity-40 ${
+            className={`flex-1 text-on-theme py-4 rounded-xl font-bold text-lg transition-colors disabled:opacity-40 ${
               editingAtBatId
                 ? 'bg-theme hover:opacity-90'
                 : 'bg-theme hover:opacity-90'

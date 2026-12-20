@@ -41,7 +41,7 @@ export default function SegmentedControl<T extends string>({
             aria-checked={active}
             onClick={() => onChange(v)}
             className={`${block ? 'flex-1' : ''} ${h} min-w-0 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
-              active ? 'bg-theme text-white shadow-sm' : 'text-sub1 hover:text-main'
+              active ? 'bg-theme text-on-theme shadow-sm' : 'text-sub1 hover:text-main'
             }`}
           >
             {Icon && <Icon className="w-4 h-4 shrink-0" aria-hidden />}

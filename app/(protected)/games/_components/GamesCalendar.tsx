@@ -103,7 +103,7 @@ export default function GamesCalendar({ games }: Props) {
             >
               <div className={`text-xs mb-1 w-5 h-5 flex items-center justify-center rounded-full mx-auto ${
                 isToday
-                  ? 'bg-theme text-white font-bold'
+                  ? 'bg-theme text-on-theme font-bold'
                   : colIndex === 0
                   ? 'text-neg-t'
                   : colIndex === 6
