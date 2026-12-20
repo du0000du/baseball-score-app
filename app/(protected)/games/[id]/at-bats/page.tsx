@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
+import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
 import {
   DIRECTION_LABELS,
@@ -43,29 +44,29 @@ const LINER_POSITIONS: { value: Direction; label: string }[] = [
 const RESULT_GROUPS: { label: string; color: string; activeColor: string; cols: string; items: ResultType[] }[] = [
   {
     label: '安打',
-    color: 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/40',
-    activeColor: 'bg-green-600 border-green-600 text-white',
+    color: 'bg-pos border-pos text-pos-t hover:opacity-90',
+    activeColor: 'bg-pos-t border-pos-t text-lv1',
     cols: 'grid-cols-4',
     items: ['hit', 'double', 'triple', 'hr'],
   },
   {
     label: 'アウト',
     color: 'bg-lv2 border-s2 text-main hover:bg-lv2',
-    activeColor: 'bg-sub1 border-sub1 text-white',
+    activeColor: 'bg-main border-main text-lv1',
     cols: 'grid-cols-4',
     items: ['strikeout', 'groundout', 'outfield_groundout', 'flyout', 'infield_flyout', 'liner_out', 'foul_flyout'],
   },
   {
     label: '出塁',
-    color: 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40',
-    activeColor: 'bg-blue-600 border-blue-600 text-white',
+    color: 'bg-neu border-neu text-neu-t hover:opacity-90',
+    activeColor: 'bg-neu-t border-neu-t text-lv1',
     cols: 'grid-cols-2',
     items: ['walk', 'hbp'],
   },
   {
     label: 'その他',
-    color: 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40',
-    activeColor: 'bg-purple-600 border-purple-600 text-white',
+    color: 'bg-lv2 border-s2 text-sub1 hover:text-main',
+    activeColor: 'bg-theme border-theme text-on-theme',
     cols: 'grid-cols-4',
     items: ['sac_bunt', 'sac_fly', 'error', 'fc'],
   },
@@ -166,8 +167,8 @@ function formatDate(dateStr: string) {
 }
 
 function ResultBadge({ result }: { result: Game['result'] }) {
-  if (result === 'win')  return <span className="text-green-600 dark:text-green-400 font-bold">勝</span>
-  if (result === 'loss') return <span className="text-red-600 dark:text-red-400 font-bold">負</span>
+  if (result === 'win')  return <span className="text-pos-t font-bold">勝</span>
+  if (result === 'loss') return <span className="text-neg-t font-bold">負</span>
   return <span className="text-yellow-600 dark:text-yellow-400 font-bold">分</span>
 }
 
@@ -195,7 +196,7 @@ function CountSelector({
             onClick={() => onChange(n)}
             className={`w-9 h-9 rounded-lg border text-sm font-medium transition-all ${
               value === n
-                ? 'bg-theme/100 border-theme dark:bg-theme dark:border-theme/30 text-on-theme'
+                ? 'bg-theme border-theme text-on-theme'
                 : 'border-s2 text-sub1 hover:border-theme/50 hover:bg-theme/10'
             }`}
           >
@@ -513,27 +514,14 @@ export default function AtBatsPage() {
           ← 試合一覧
         </Link>
         <GameNavBar prevGame={prevGame} nextGame={nextGame} />
-        {/* H8-16: 同一試合内ナビ */}
-        <div className="flex gap-2">
-          <Link
-            href={`/games/${gameId}/pitching`}
-            className="flex-1 text-center py-1.5 text-xs font-medium bg-theme hover:opacity-90 text-on-theme rounded-lg"
-          >
-            ⚾ 投球入力
-          </Link>
-          <Link
-            href={`/games/${gameId}`}
-            className="flex-1 text-center py-1.5 text-xs font-medium bg-lv2 border border-s2 text-main rounded-lg hover:bg-s2 transition-colors"
-          >
-            📋 試合サマリー
-          </Link>
-        </div>
+        {/* U-5: 手順表示（① 試合情報 → ② 打席 → ③ 投手）。各手順を押すとその画面へ */}
+        <EntrySteps current={2} gameId={gameId} />
       </div>
 
-      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 text-on-theme rounded-xl p-4">
+      <div className="bg-lv1 border border-s2 text-main rounded-xl p-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-sm text-white/80 dark:text-sub1">{formatDate(game.game_date)}</div>
+            <div className="text-sm text-sub1">{formatDate(game.game_date)}</div>
             <div className="text-xl font-bold mt-0.5">vs {game.opponent}</div>
           </div>
           <div className="text-right">
@@ -545,7 +533,7 @@ export default function AtBatsPage() {
             </div>
           </div>
         </div>
-        <div className="mt-2 text-sm text-white/80 dark:text-sub1">
+        <div className="mt-2 text-sm text-sub1">
           {atBats.length}打席記録済み
         </div>
         {atBats.length > 0 && (
@@ -595,13 +583,13 @@ export default function AtBatsPage() {
         )}
 
         {submitError && (
-          <div className="bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-sm p-3 rounded-lg">{submitError}</div>
+          <div className="bg-neg text-neg-t text-sm p-3 rounded-lg">{submitError}</div>
         )}
 
         {/* 打順 */}
         <div>
           <label className="block text-sm font-medium text-sub1 mb-2">
-            打順 <span className="text-red-500">*</span>
+            打順 <span className="text-neg-t">*</span>
           </label>
           <div className="grid grid-cols-6 gap-1">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
@@ -681,8 +669,8 @@ export default function AtBatsPage() {
                     onClick={() => setCountBalls(countBalls === n ? null : n)}
                     className={`w-10 h-9 rounded-lg border text-sm font-medium transition-all ${
                       countBalls === n
-                        ? 'bg-green-600 border-green-600 text-white'
-                        : 'border-s2 text-sub1 hover:border-green-400 hover:bg-green-50 dark:hover:bg-green-900/20'
+                        ? 'bg-pos-t border-pos-t text-lv1'
+                        : 'border-s2 text-sub1 hover:border-pos-t'
                     }`}
                   >
                     {n}
@@ -701,8 +689,8 @@ export default function AtBatsPage() {
                     onClick={() => setCountStrikes(countStrikes === n ? null : n)}
                     className={`w-10 h-9 rounded-lg border text-sm font-medium transition-all ${
                       countStrikes === n
-                        ? 'bg-red-500 border-red-500 text-white'
-                        : 'border-s2 text-sub1 hover:border-red-400 hover:bg-red-50 dark:hover:bg-red-900/20'
+                        ? 'bg-neg-t border-neg-t text-lv1'
+                        : 'border-s2 text-sub1 hover:border-neg-t'
                     }`}
                   >
                     {n}
@@ -728,7 +716,7 @@ export default function AtBatsPage() {
         {/* 結果 */}
         <div>
           <label className="block text-sm font-medium text-sub1 mb-2">
-            結果 <span className="text-red-500">*</span>
+            結果 <span className="text-neg-t">*</span>
           </label>
           <div className="space-y-2">
             {RESULT_GROUPS.map((group) => (
@@ -765,7 +753,7 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-sub1 border-sub1 text-white'
+                      ? 'bg-main border-main text-lv1'
                       : 'bg-lv2 border-s2 text-main hover:bg-lv2'
                   }`}
                 >
@@ -791,7 +779,7 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-sub1 border-sub1 text-white'
+                      ? 'bg-main border-main text-lv1'
                       : 'bg-lv2 border-s2 text-main hover:bg-lv2'
                   }`}
                 >
@@ -817,7 +805,7 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-sub1 border-sub1 text-white'
+                      ? 'bg-main border-main text-lv1'
                       : 'bg-lv2 border-s2 text-main hover:bg-lv2'
                   }`}
                 >
@@ -843,7 +831,7 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-sub1 border-sub1 text-white'
+                      ? 'bg-main border-main text-lv1'
                       : 'bg-lv2 border-s2 text-main hover:bg-lv2'
                   }`}
                 >
@@ -869,8 +857,8 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-purple-600 border-purple-600 text-white'
-                      : 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40'
+                      ? 'bg-theme border-theme text-on-theme'
+                      : 'bg-lv2 border-s2 text-sub1 hover:text-main'
                   }`}
                 >
                   {pos.label}
@@ -895,8 +883,8 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-purple-600 border-purple-600 text-white'
-                      : 'bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40'
+                      ? 'bg-theme border-theme text-on-theme'
+                      : 'bg-lv2 border-s2 text-sub1 hover:text-main'
                   }`}
                 >
                   {pos.label}
@@ -921,7 +909,7 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-xs font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-sub1 border-sub1 text-white'
+                      ? 'bg-main border-main text-lv1'
                       : 'bg-lv2 border-s2 text-main hover:bg-lv2'
                   }`}
                 >
@@ -947,8 +935,8 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === pos.value ? null : pos.value)}
                   className={`py-2.5 rounded-lg border text-sm font-medium transition-all ${
                     direction === pos.value
-                      ? 'bg-green-600 border-green-600 text-white'
-                      : 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/40'
+                      ? 'bg-pos-t border-pos-t text-lv1'
+                      : 'bg-pos border-pos text-pos-t hover:opacity-90'
                   }`}
                 >
                   {pos.label}
@@ -973,8 +961,8 @@ export default function AtBatsPage() {
                   onClick={() => setDirection(direction === dir.value ? null : dir.value)}
                   className={`py-3 rounded-lg border text-xs font-medium transition-all ${
                     direction === dir.value
-                      ? 'bg-field-500 border-field-500 text-white'
-                      : 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/40'
+                      ? 'bg-pos-t border-pos-t text-lv1'
+                      : 'bg-pos border-pos text-pos-t hover:opacity-90'
                   }`}
                 >
                   {dir.label}
@@ -1027,12 +1015,13 @@ export default function AtBatsPage() {
           </div>
         </div>
 
-        <div className="flex gap-3">
+        {/* U-5: 記録ボタンは画面下に固定（長いフォームでも手元で押せる） */}
+        <div className={`flex gap-3 ${STICKY_ACTIONS}`}>
           {editingAtBatId && (
             <button
               type="button"
               onClick={resetForm}
-              className="flex-none px-6 py-4 rounded-xl border-2 border-s2 text-sub1 font-bold text-base transition-colors hover:bg-lv2"
+              className="flex-none px-5 min-h-12 rounded-xl border-2 border-s2 text-sub1 font-bold text-base transition-colors hover:bg-lv2"
             >
               キャンセル
             </button>
@@ -1041,7 +1030,7 @@ export default function AtBatsPage() {
             type="button"
             onClick={handleSubmit}
             disabled={submitting || !battingOrder || !resultType}
-            className={`flex-1 text-on-theme py-4 rounded-xl font-bold text-lg transition-colors disabled:opacity-40 ${
+            className={`flex-1 text-on-theme min-h-12 rounded-xl font-bold text-lg transition-colors disabled:opacity-40 ${
               editingAtBatId
                 ? 'bg-theme hover:opacity-90'
                 : 'bg-theme hover:opacity-90'
@@ -1115,7 +1104,7 @@ export default function AtBatsPage() {
                     )}
                     <div className="flex gap-1 flex-wrap">
                       {rbiVal > 0 && (
-                        <span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 px-1.5 py-0.5 rounded font-medium">
+                        <span className="text-xs bg-neu text-neu-t px-1.5 py-0.5 rounded font-medium">
                           打点{rbiVal > 1 ? rbiVal : ''}
                         </span>
                       )}
@@ -1123,7 +1112,7 @@ export default function AtBatsPage() {
                         <span className="text-xs bg-theme/10 text-theme px-1.5 py-0.5 rounded font-medium">得点</span>
                       )}
                       {sbVal > 0 && (
-                        <span className="text-xs bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 px-1.5 py-0.5 rounded font-medium">
+                        <span className="text-xs bg-pos text-pos-t px-1.5 py-0.5 rounded font-medium">
                           盗塁{sbVal > 1 ? sbVal : ''}
                         </span>
                       )}
@@ -1148,7 +1137,7 @@ export default function AtBatsPage() {
                       onClick={() => handleDeleteAtBat(ab.id)}
                       disabled={deletingId === ab.id || !!movingId}
                       aria-label={`打席 #${ab.at_bat_number} を削除`}
-                      className="text-red-400 dark:text-red-500 hover:text-red-600 dark:hover:text-red-300 transition-colors text-xs disabled:opacity-50"
+                      className="text-neg-t hover:opacity-80 transition-opacity text-xs disabled:opacity-50"
                     >
                       {deletingId === ab.id ? '削除中' : '削除'}
                     </button>
@@ -1160,9 +1149,24 @@ export default function AtBatsPage() {
         </div>
       )}
 
+      {/* U-5: 次の手順へ。投げた試合は ③ 投手、投げていなければ完了 */}
+      <div className="bg-lv1 rounded-xl border border-s2 p-4 space-y-3">
+        <p className="text-sm text-sub1">
+          {atBats.length > 0 ? `${atBats.length}打席を記録しました。` : 'この試合で打席がなければ、そのまま次へ進めます。'}
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Link href={`/games/${gameId}/pitching`} className="btn min-h-12 inline-flex items-center justify-center rounded-xl border border-s2 text-main text-sm font-semibold">
+            ③ 投手成績へ
+          </Link>
+          <Link href={`/games/${gameId}`} className="btn min-h-12 inline-flex items-center justify-center rounded-xl bg-theme text-on-theme text-sm font-semibold">
+            完了して試合を見る
+          </Link>
+        </div>
+      </div>
+
       {/* 保存トースト */}
       {savedFlash && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-pos text-pos-t text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
+        <div className="fixed bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-28 left-1/2 -translate-x-1/2 bg-pos text-pos-t text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
           ✓ 保存しました
         </div>
       )}
