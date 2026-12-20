@@ -1,43 +1,32 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { createClient, getCachedUser } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import type { AtBat, Game, User, PitchingStat, BattingStats } from '@/lib/supabase/types'
 import DashboardSeasonSelector from '@/app/(protected)/_components/DashboardSeasonSelector'
 import DashboardTargetMeter from '@/app/(protected)/_components/DashboardTargetMeter'
 import DashboardMilestoneToast from '@/app/(protected)/_components/DashboardMilestoneToast'
-import {
-  aggregateBySeason,
-  calcRecentPace,
-  computeCareerBests,
-  computeNextMilestones,
-  computeRecommendations,
-  computeSeasonBests,
-} from '@/lib/records'
+
+// FIX-DASH-STALE: 直近の試合結果を即時反映するためキャッシュしない
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
 
 export const metadata: Metadata = {
   title: 'ダッシュボード',
   description: 'シーズン打撃成績・チーム戦績・最近の活躍を確認',
 }
 
-// 実績バッジ（達成済みの表示のみ。未達成分は「次のマイルストーン」が担当する）
 const BADGES: { id: string; label: string; emoji: string; cond: (s: BattingStats) => boolean }[] = [
-  { id: 'three_hundred', label: '.300打者',  emoji: '🏆', cond: (s) => (s.avg ?? 0) >= 0.300 },
-  { id: 'five_hr',       label: '5本塁打',   emoji: '💪', cond: (s) => s.hrs >= 5 },
-  { id: 'ten_hr',        label: '10本塁打',  emoji: '🔥', cond: (s) => s.hrs >= 10 },
-  { id: 'ten_rbi',       label: '10打点',    emoji: '⚡', cond: (s) => s.rbi >= 10 },
-  { id: 'ten_sb',        label: '10盗塁',    emoji: '💨', cond: (s) => s.sb >= 10 },
+  { id: 'three_hundred', label: '.300打者', emoji: '🏆', cond: (s) => (s.avg ?? 0) >= 0.300 },
+  { id: 'five_hr',       label: '5本塁打',  emoji: '💪', cond: (s) => s.hrs >= 5 },
+  { id: 'ten_hr',        label: '10本塁打', emoji: '🔥', cond: (s) => s.hrs >= 10 },
+  { id: 'ten_rbi',       label: '10打点',   emoji: '⚡', cond: (s) => s.rbi >= 10 },
+  { id: 'ten_sb',        label: '10盗塁',   emoji: '💨', cond: (s) => s.sb >= 10 },
   { id: 'ops_eight',     label: 'OPS .800+', emoji: '📈', cond: (s) => (s.ops ?? 0) >= 0.800 },
   { id: 'ops_nine',      label: 'OPS .900+', emoji: '🌟', cond: (s) => (s.ops ?? 0) >= 0.900 },
-  { id: 'twenty_hits',   label: '20安打',    emoji: '🎯', cond: (s) => s.hits >= 20 },
+  { id: 'twenty_hits',   label: '20安打',   emoji: '🎯', cond: (s) => s.hits >= 20 },
   { id: 'no_strikeout',  label: '無三振10打席', emoji: '🛡️', cond: (s) => s.strikeouts === 0 && s.pa >= 10 },
 ]
-
-// 指標の種類に応じた表示フォーマット
-function fmtByKind(kind: 'count' | 'rate', v: number | null): string {
-  if (v === null) return '---'
-  return kind === 'rate' ? fmtAvg(v) : String(v)
-}
 
 function formatDate(dateStr: string) {
   const [, m, d] = dateStr.split('-')
@@ -83,32 +72,19 @@ function ScoreDisplay({ game }: { game: Game }) {
 
 interface GameWithAtBats extends Game { at_bats: AtBat[] }
 
-export default async function DashboardPage(props: { searchParams: Promise<{ year?: string }> }) {
-  const searchParams = await props.searchParams
-  // PERF-8: layout と同一リクエスト内なのでキャッシュ済みの user を再利用（往復ゼロ）
-  const [supabase, user] = await Promise.all([createClient(), getCachedUser()])
+export default async function DashboardPage({ searchParams }: { searchParams: { year?: string } }) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
   const currentYear = new Date().getFullYear()
   // M7-1: URL searchParam でシーズン切り替え（デフォルト: 当年）
   const displayYear = searchParams.year ? parseInt(searchParams.year) : currentYear
 
-  // PERF-1: 依存関係のない3クエリを並列化（従来は逐次awaitで4往復）
-  // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
-  //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
-  const [{ data: profile }, { data: careerGamesData }, { data: pitchingData }] = await Promise.all([
-    supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
-    supabase.from('games').select('*, at_bats(*)').eq('user_id', user!.id).order('game_date', { ascending: true }),
-    supabase.from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
-  ])
+  const { data: profile } = await supabase.from('users').select('team_name, name').eq('id', user!.id).single()
   const typedProfile = profile as Pick<User, 'team_name' | 'name'> | null
 
-  // careerGames は昇順（古い順）。連続記録の走査はこの順序を前提にする。
-  const careerGames = (careerGamesData ?? []) as GameWithAtBats[]
-  // 表示中シーズンの試合は降順（新しい順）— 従来のクエリ順序を再現
-  const typedGames = careerGames
-    .filter(g => g.season === displayYear)
-    .slice()
-    .sort((a, b) => b.game_date.localeCompare(a.game_date))
-
+  const { data: games } = await supabase
+    .from('games').select('*, at_bats(*)').eq('season', displayYear).eq('user_id', user!.id).order('game_date', { ascending: false })
+  const typedGames = (games ?? []) as GameWithAtBats[]
   const allAtBats = typedGames.flatMap((g) => g.at_bats)
   const stats = calcBattingStats(allAtBats)
   const recentGames = typedGames.slice(0, 5)
@@ -118,6 +94,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const draws = typedGames.filter((g) => g.result === 'draw').length
   const winRate = (wins + losses) > 0 ? (wins / (wins + losses)).toFixed(3).replace(/^0/, '') : '---'
 
+  const { data: pitchingData } = await supabase
+    .from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.season', displayYear).eq('games.user_id', user!.id)
   const pitchingStats = (pitchingData ?? []) as PitchingStat[]
   const pStats = calcPitchingStats(pitchingStats)
 
@@ -164,24 +142,6 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const BADGE_LABELS: Record<string, string> = Object.fromEntries(
     BADGES.map(b => [b.id, `${b.emoji} ${b.label}`])
   )
-
-  // ────────────────────────────────────────────────
-  // T-1〜T-3: 記録分析（今季マイルストーン / シーズンベスト比較 / 通算ベスト / おすすめ）
-  //   算出ロジックは lib/records.ts に集約している
-  // ────────────────────────────────────────────────
-  const seasonAggs   = aggregateBySeason(careerGames)
-  const careerBests  = computeCareerBests(careerGames, seasonAggs)
-  const careerStats  = careerBests.careerStats
-  const seasonBests  = computeSeasonBests(seasonAggs, displayYear)
-  // ペースは表示中シーズンの直近5試合から（typedGames は新しい順）
-  const recentPace   = calcRecentPace(typedGames, 5)
-  const nextMilestones = computeNextMilestones(stats, recentPace, 4)
-  const recommendations = computeRecommendations(
-    stats, seasonAggs, displayYear, careerBests, recentPace, 3,
-  )
-
-  const hasPersonalBests = careerStats.pa > 0
-  const hasPastSeason = seasonAggs.some(s => s.season !== displayYear)
 
   return (
     <div className="space-y-6">
@@ -310,183 +270,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             )}
           </div>
 
-          {/* T-1: 次のマイルストーン（今季成績を分析して次に狙える節目を動的算出） */}
-          {nextMilestones.length > 0 && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-baseline justify-between gap-2 mb-3">
-                <h2 className={sectionTitle}>次のマイルストーン</h2>
-                <span className="text-[10px] text-sub2">{displayYear}年の成績から算出</span>
-              </div>
-              <div className="space-y-3">
-                {nextMilestones.map(m => (
-                  <div key={m.id}>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="shrink-0">{m.emoji}</span>
-                        <span className="text-sm text-main font-medium truncate">{m.label}</span>
-                      </div>
-                      <span className="text-sm font-bold text-theme shrink-0 tabular-nums">
-                        {m.remainingText}
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-lv2 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-theme transition-all"
-                        style={{ width: `${Math.round(m.progress * 100)}%` }}
-                      />
-                    </div>
-                    {m.hint && (
-                      <p className="text-[10px] text-sub2 mt-1">{m.hint}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* T-3: 直近ペースから狙えそうな記録のおすすめ */}
-          {recommendations.length > 0 && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-baseline justify-between gap-2 mb-3">
-                <h2 className={sectionTitle}>狙える記録</h2>
-                {recentPace && (
-                  <span className="text-[10px] text-sub2">直近{recentPace.games}試合のペースから</span>
-                )}
-              </div>
-              <div className="space-y-2.5">
-                {recommendations.map(r => (
-                  <div key={r.id} className="flex items-start gap-2.5 rounded-lg bg-lv2 px-3 py-2.5">
-                    <span className="text-lg leading-none shrink-0 mt-0.5">{r.emoji}</span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-main">{r.title}</p>
-                      <p className="text-xs text-sub1 mt-0.5 leading-relaxed">{r.detail}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* L7-3: 目標打率メーター（Client Component — localStorage を読む） */}
           {allAtBats.length > 0 && (
             <DashboardTargetMeter currentAvg={stats.avg} />
-          )}
-
-          {/* T-2a: シーズンベスト vs 今季 */}
-          {hasPersonalBests && (
-            <div className={`${card} p-5`}>
-              <div className="flex items-baseline justify-between gap-2 mb-3">
-                <h2 className={sectionTitle}>シーズンベストとの比較</h2>
-                <span className="text-[10px] text-sub2">
-                  {hasPastSeason ? `${displayYear}年 vs 歴代最高` : '今季が初シーズン'}
-                </span>
-              </div>
-              <div className="space-y-1">
-                {/* ヘッダ行 */}
-                <div className="grid grid-cols-[1fr_auto_auto_auto] gap-2 items-center pb-1.5 border-b border-s2">
-                  <span className="text-[10px] text-sub2">指標</span>
-                  <span className="text-[10px] text-sub2 w-12 text-right">今季</span>
-                  <span className="text-[10px] text-sub2 w-14 text-right">ベスト</span>
-                  <span className="text-[10px] text-sub2 w-12 text-right">差</span>
-                </div>
-                {seasonBests.map(b => {
-                  const diff = b.current !== null && b.best !== null ? b.current - b.best : null
-                  const diffText = diff === null
-                    ? '---'
-                    : b.isCurrentBest
-                      ? '最高'
-                      : b.kind === 'rate'
-                        ? (diff >= 0 ? '+' : '') + fmtAvg(diff)
-                        : (diff >= 0 ? '+' : '') + String(diff)
-                  const diffClassName = b.isCurrentBest
-                    ? 'text-pos-t font-bold'
-                    : diff === null ? 'text-sub2'
-                    : diff >= 0 ? 'text-pos-t' : 'text-sub2'
-                  return (
-                    <div key={b.key} className="grid grid-cols-[1fr_auto_auto_auto] gap-2 items-center py-1.5">
-                      <span className="text-xs text-sub1 truncate">{b.label}</span>
-                      <span className="text-sm font-bold text-main w-12 text-right tabular-nums">
-                        {fmtByKind(b.kind, b.current)}
-                      </span>
-                      <span className="text-xs text-sub1 w-14 text-right tabular-nums">
-                        {fmtByKind(b.kind, b.best)}
-                        {b.bestSeason !== null && !b.isCurrentBest && (
-                          <span className="text-[9px] text-sub2 block leading-none">{b.bestSeason}年</span>
-                        )}
-                      </span>
-                      <span className={`text-xs w-12 text-right tabular-nums ${diffClassName}`}>
-                        {diffText}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-              <p className="text-[10px] text-sub2 mt-2">
-                打率とOPSは20打席以上のシーズンのみを比較対象にしています
-              </p>
-            </div>
-          )}
-
-          {/* T-2b: 通算ベスト */}
-          {hasPersonalBests && (
-            <div className={`${card} p-5`}>
-              <h2 className={`${sectionTitle} mb-3`}>通算ベスト</h2>
-              <div className={`grid grid-cols-4 gap-1.5 text-center pb-3 border-b border-s2`}>
-                <div><div className={bigStat}>{careerStats.pa}</div><div className={subLabel}>通算打席</div></div>
-                <div><div className={bigStat}>{careerStats.hits}</div><div className={subLabel}>通算安打</div></div>
-                <div><div className={bigStat}>{careerStats.hrs}</div><div className={subLabel}>通算本塁打</div></div>
-                <div><div className={`text-xl font-bold tabular-nums truncate ${avgColor(careerStats.avg)}`}>{fmtAvg(careerStats.avg)}</div><div className={subLabel}>通算打率</div></div>
-              </div>
-              <div className="space-y-2 pt-3">
-                {careerBests.mostHitsInGame && careerBests.mostHitsInGame.value > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-sub1">1試合最多安打</span>
-                    <span className="text-xs text-main">
-                      <span className="font-bold text-base text-accent mr-1">{careerBests.mostHitsInGame.value}</span>
-                      本
-                      <span className="text-sub2 ml-1.5">
-                        {formatDate(careerBests.mostHitsInGame.date)} vs {careerBests.mostHitsInGame.opponent}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                {careerBests.mostRbiInGame && careerBests.mostRbiInGame.value > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-sub1">1試合最多打点</span>
-                    <span className="text-xs text-main">
-                      <span className="font-bold text-base text-accent mr-1">{careerBests.mostRbiInGame.value}</span>
-                      打点
-                      <span className="text-sub2 ml-1.5">
-                        {formatDate(careerBests.mostRbiInGame.date)} vs {careerBests.mostRbiInGame.opponent}
-                      </span>
-                    </span>
-                  </div>
-                )}
-                {careerBests.longestHitStreak >= 2 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-sub1">最長連続試合安打</span>
-                    <span className="text-xs text-main">
-                      <span className="font-bold text-base text-accent mr-1">{careerBests.longestHitStreak}</span>
-                      試合
-                      {careerBests.currentHitStreak === careerBests.longestHitStreak && (
-                        <span className="text-pos-t ml-1.5 font-semibold">更新中🔥</span>
-                      )}
-                    </span>
-                  </div>
-                )}
-                {careerBests.bestSeasonAvg && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-sub1">シーズン最高打率</span>
-                    <span className="text-xs text-main">
-                      <span className={`font-bold text-base mr-1 ${avgColor(careerBests.bestSeasonAvg.value)}`}>
-                        {fmtAvg(careerBests.bestSeasonAvg.value)}
-                      </span>
-                      <span className="text-sub2">{careerBests.bestSeasonAvg.season}年</span>
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
           )}
 
           {/* 直近5試合成績サマリー */}
