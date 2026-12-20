@@ -199,17 +199,27 @@ export default function GamesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold text-accent">試合一覧</h1>
-          {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
-          {teamFilter !== null && <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />}
-          {!loading && games.length > 0 && (
-            <div className="flex gap-1">
-              {/* S-4a: ボタン順序 リスト→表→月別 */}
+      {/* ヘッダー: スマホ幅で詰まらないよう3段に分ける（見出し＋登録 / チーム・表示切替 / まとめて操作） */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-accent whitespace-nowrap">試合一覧</h1>
+          <Link href="/games/new" className="shrink-0 whitespace-nowrap btn bg-theme hover:opacity-90 text-white px-4 py-2 rounded-lg text-sm font-medium">
+            ＋ 試合を登録
+          </Link>
+        </div>
+
+        {(teams.length > 1 || (!loading && games.length > 0)) && (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {/* B-4c: チーム切り替え（チームが2つ以上のときだけ表示） */}
+            <div className="min-w-0">
+              {teamFilter !== null && <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />}
+            </div>
+            {!loading && games.length > 0 && (
+              <div className="flex gap-1 shrink-0">
+                {/* S-4a: ボタン順序 リスト→表→月別 */}
               <button
                 onClick={() => changeViewMode('list')}
-                className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
+                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
                   viewMode === 'list'
                     ? 'bg-theme text-white border-theme'
                     : 'bg-lv2 border-s2 text-sub2 hover:text-main'
@@ -217,7 +227,7 @@ export default function GamesPage() {
               >☰ リスト</button>
               <button
                 onClick={() => changeViewMode('table')}
-                className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
+                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
                   viewMode === 'table'
                     ? 'bg-theme text-white border-theme'
                     : 'bg-lv2 border-s2 text-sub2 hover:text-main'
@@ -225,25 +235,24 @@ export default function GamesPage() {
               >📊 表</button>
               <button
                 onClick={() => changeViewMode('calendar')}
-                className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
+                className={`whitespace-nowrap text-xs px-2.5 py-1.5 rounded-lg border font-medium transition-colors ${
                   viewMode === 'calendar'
                     ? 'bg-theme text-white border-theme'
                     : 'bg-lv2 border-s2 text-sub2 hover:text-main'
                 }`}
               >📅 月別</button>
-            </div>
-          )}
-        </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-2 flex-wrap">
           {/* R-2: 一括登録（ベボレコ移行・複数試合まとめて入力） */}
-          <Link href="/games/bulk-new" className="btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+          <Link href="/games/bulk-new" className="whitespace-nowrap btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
             📝 まとめて登録
           </Link>
-          <Link href="/games/bulk-stats" className="btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+          <Link href="/games/bulk-stats" className="whitespace-nowrap btn bg-lv2 border border-s2 hover:bg-lv1 text-main px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">
             📋 成績をまとめて編集
-          </Link>
-          <Link href="/games/new" className="btn bg-theme hover:opacity-90 text-white px-4 py-2 rounded-lg text-sm font-medium">
-            ＋ 試合を登録
           </Link>
         </div>
       </div>
