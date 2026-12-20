@@ -3,13 +3,16 @@
  * IndexedDB に打席データをキューイングし、オンライン復帰時に自動同期する。
  */
 
-const CACHE_NAME = 'baseball-v2'
-const STATIC_ASSETS = ['/', '/dashboard', '/stats', '/games', '/settings']
+// FIX-DASH-STALE: v2 はページHTML/RSCをキャッシュファーストで返していたため、
+// 試合・打席を更新してもダッシュボード等が古いまま表示されていた。
+// v3 でキャッシュ名を変更し（activate 時に v2 を削除）、ページはネットワーク優先にする。
+const CACHE_NAME = 'baseball-v3'
+const STATIC_ASSETS = ['/manifest.json']
 
 // ====== Install ======
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
   )
   self.skipWaiting()
 })
@@ -24,24 +27,45 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
-// ====== Fetch: キャッシュファースト（API は除外） ======
+// ====== Fetch ======
+// - Supabase / API / GET 以外: SW は介入しない（常にネットワーク）
+// - /_next/static/*（ハッシュ付きでファイル名が変わる）: キャッシュファースト
+// - それ以外（ページHTML・RSCペイロード等）: ネットワークファースト、オフライン時のみキャッシュ
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url)
-  // Supabase API / Next.js API は常にネットワーク
-  if (url.hostname.includes('supabase.co') || url.pathname.startsWith('/api/')) return
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/')) return
+
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached
+        return fetch(req).then((res) => {
+          if (res.ok) {
+            const clone = res.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone))
+          }
+          return res
+        })
+      })
+    )
+    return
+  }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached
-      return fetch(event.request).then((res) => {
-        // GET リクエストのみキャッシュ
-        if (event.request.method === 'GET' && res.ok) {
+    fetch(req)
+      .then((res) => {
+        if (res.ok && res.type === 'basic') {
           const clone = res.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone))
         }
         return res
-      }).catch(() => cached ?? new Response('Offline', { status: 503 }))
-    })
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => cached ?? new Response('Offline', { status: 503 }))
+      )
   )
 })
 
