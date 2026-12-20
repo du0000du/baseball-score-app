@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import {
   COLUMNS, COL_KEYS, buildPastePlan, deriveResult, normalizeCell,
   parseClipboard, toTSV,
@@ -126,6 +127,10 @@ export default function BulkNewPage() {
   const router = useRouter()
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
+  // B-3: まとめて登録する試合の所属チーム（初期値は既定チーム）
+  const { teams, defaultId } = useTeams(supabase)
+  const [teamId, setTeamId] = useState('')
+  useEffect(() => { if (!teamId && defaultId) setTeamId(defaultId) }, [defaultId, teamId])
   const gridRef = useRef<HTMLDivElement>(null)
   /**
    * 選択セルには常に input を置き、キー入力・IME変換・コピー/貼り付けを
@@ -547,6 +552,7 @@ export default function BulkNewPage() {
       stadium: row.stadium.trim() || null,
       notes: row.notes.trim() || null,
       season: parseInt(row.game_date.slice(0, 4), 10),
+      ...(teamId ? { team_id: teamId } : {}),
     }))
 
     const CHUNK = 50
@@ -588,6 +594,11 @@ export default function BulkNewPage() {
           <span>{globalError}</span>
         </div>
       )}
+
+      {/* B-3: まとめて登録する試合の所属チーム（チームが2つ以上あるときだけ表示） */}
+      <div className="mb-3 max-w-xs">
+        <TeamSelect teams={teams} value={teamId} onChange={setTeamId} label="登録するチーム" selectClassName="w-full border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme" />
+      </div>
 
       {/* ツールバー */}
       <div className="flex flex-wrap items-center gap-2 mb-2">
