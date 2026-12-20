@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
 import SuggestInput from '@/app/(protected)/_components/SuggestInput'
 import { DateScrollPicker } from '../_components/DateScrollPicker'
@@ -156,11 +157,15 @@ export default function NewGamePage() {
 
   return (
     <div className="max-w-lg mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/games" className="text-sub2 hover:text-main transition-colors">
-          ← 試合一覧
-        </Link>
+      <div className="space-y-3 mb-4">
+        <div className="flex items-center gap-3">
+          <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm">
+            ← 試合一覧
+          </Link>
+        </div>
         <h1 className="text-2xl font-bold text-accent">試合を登録</h1>
+        {/* U-5: 手順表示。登録すると ② 打席 へ進む */}
+        <EntrySteps current={1} />
       </div>
 
       {/* R-3: 複製元バナー */}
@@ -176,7 +181,7 @@ export default function NewGamePage() {
 
       <form onSubmit={handleSubmit} className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-5">
         {error && (
-          <div className="bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-sm p-3 rounded-lg">{error}</div>
+          <div className="bg-neg text-neg-t text-sm p-3 rounded-lg">{error}</div>
         )}
 
         <div>
@@ -207,7 +212,7 @@ export default function NewGamePage() {
                 key={opt.value}
                 type="button"
                 onClick={() => set('result', opt.value)}
-                className={`py-2 rounded-lg border-2 text-sm font-medium transition-all ${
+                className={`min-h-11 rounded-xl border-2 text-sm font-medium transition-all ${
                   form.result === opt.value
                     ? opt.active
                     : 'border-s2 text-sub2 hover:border-s1'
@@ -255,10 +260,13 @@ export default function NewGamePage() {
             className={`${INPUT} resize-none`} />
         </div>
 
-        <button type="submit" disabled={loading}
-          className="w-full bg-theme hover:opacity-90 text-on-theme py-3 rounded-lg font-medium transition-colors disabled:opacity-50">
-          {loading ? '登録中...' : '試合を登録する'}
-        </button>
+        {/* U-5: 保存ボタンは画面下に固定 */}
+        <div className={STICKY_ACTIONS}>
+          <button type="submit" disabled={loading}
+            className="btn w-full min-h-12 bg-theme hover:opacity-90 text-on-theme rounded-xl font-semibold transition-colors disabled:opacity-50">
+            {loading ? '登録中...' : '登録して打席の入力へ'}
+          </button>
+        </div>
       </form>
     </div>
   )

@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
 import type { Game, PitchingStat, PitchingResult } from '@/lib/supabase/types'
 import { formatIP } from '@/lib/stats'
@@ -154,21 +155,8 @@ export default function PitchingPage() {
             ← 試合一覧
           </Link>
           <GameNavBar prevGame={prevGame} nextGame={nextGame} />
-          {/* H8-17: 同一試合内ナビ */}
-          <div className="flex gap-2">
-            <Link
-              href={`/games/${gameId}/at-bats`}
-              className="flex-1 text-center py-1.5 text-xs font-medium bg-field-500 hover:bg-field-600 text-white rounded-lg"
-            >
-              🏏 打席入力
-            </Link>
-            <Link
-              href={`/games/${gameId}`}
-              className="flex-1 text-center py-1.5 text-xs font-medium bg-lv2 border border-s2 text-main rounded-lg hover:bg-s2 transition-colors"
-            >
-              📋 試合サマリー
-            </Link>
-          </div>
+          {/* U-5: 手順表示（① 試合情報 → ② 打席 → ③ 投手） */}
+          <EntrySteps current={3} gameId={gameId} />
         </div>
         <h1 className="text-2xl font-bold text-accent">投球入力</h1>
         {game && (
@@ -293,16 +281,25 @@ export default function PitchingPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-red-500 dark:text-red-400">{error}</p>}
-        {saved  && <p className="text-sm text-green-600 dark:text-green-400 font-medium">✓ 保存しました</p>}
+        {error && <p className="text-sm text-neg-t">{error}</p>}
+        {saved  && <p className="text-sm text-pos-t font-medium">✓ 保存しました</p>}
 
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium py-2.5 rounded-lg transition-colors text-sm"
-        >
-          {saving ? '保存中...' : '保存する'}
-        </button>
+        {/* U-5: 保存は画面下に固定。投げていない試合はそのまま完了できる */}
+        <div className={`grid grid-cols-2 gap-2 ${STICKY_ACTIONS}`}>
+          <Link
+            href={`/games/${gameId}`}
+            className="btn min-h-12 inline-flex items-center justify-center rounded-xl border border-s2 text-main text-sm font-semibold"
+          >
+            {saved ? '完了して試合を見る' : '投げていない・完了'}
+          </Link>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="btn min-h-12 bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-semibold rounded-xl transition-colors text-sm"
+          >
+            {saving ? '保存中...' : '保存する'}
+          </button>
+        </div>
       </div>
     </div>
   )
