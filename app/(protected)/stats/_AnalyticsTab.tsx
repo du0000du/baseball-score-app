@@ -35,7 +35,12 @@ function opsColor(ops: number | null): string {
   return 'text-neg-t'
 }
 
+// U-6c: 分析タブは「全体サマリー／打撃分析（内訳・推移・条件別）／投手分析」に分ける。
+// このコンポーネントは part で指定された区分のグラフだけを描く。
+export type AnalysisPart = 'summary' | 'breakdown' | 'trend' | 'conditions' | 'pitching'
+
 interface Props {
+  part: AnalysisPart
   games: GameWithAtBats[]
   stats: BattingStats
   pitchingStats: PitchingStat[]
@@ -43,7 +48,7 @@ interface Props {
   season: number | 'all'
 }
 
-export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, season }: Props) {
+export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtBats, season }: Props) {
             const card = 'bg-lv1 rounded-xl shadow-sm border border-s2'
 
             // 1. 安打種別データ
@@ -117,6 +122,7 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
               <div className="space-y-4 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0">
 
                 {/* 1. 安打種別ドーナツ */}
+                {part === 'breakdown' && (<>
                 {stats.hits > 0 && (
                   <div className={`${card} p-5`}>
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">安打種別</h2>
@@ -153,8 +159,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   </div>
                 )}
+                </>)}
 
                 {/* CH-1: 打率推移 — 安打種別の直後・PC全幅 */}
+                {part === 'trend' && (<>
                 {sortedGames.length >= 3 && (
                   <div className={`${card} p-5 lg:col-span-2`}>
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">打率推移</h2>
@@ -193,8 +201,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     <p className="text-xs text-sub2 text-right mt-1">実線: 累積打率　破線: 単試合打率</p>
                   </div>
                 )}
+                </>)}
 
                 {/* CH-2: OPS 推移 — PC全幅 */}
+                {part === 'trend' && (<>
                 {sortedGames.length >= 2 && (
                   <div className={`${card} p-5 lg:col-span-2`}>
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">OPS 推移</h2>
@@ -220,8 +230,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     <p className="text-xs text-sub2 text-right mt-1">実線: 累積OPS　破線: 単試合OPS</p>
                   </div>
                 )}
+                </>)}
 
                 {/* 2. 試合別 RBI / HR */}
+                {part === 'trend' && (<>
                 {sortedGames.length >= 3 && (
                   <div className={`${card} p-5`}>
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">試合別 RBI / HR</h2>
@@ -237,8 +249,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </ResponsiveContainer>
                   </div>
                 )}
+                </>)}
 
                 {/* 3. 勝敗別打率比較 */}
+                {part === 'summary' && (<>
                 <div className={`${card} p-5`}>
                   <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">勝敗別打率</h2>
                   {winGames.length === 0 && lossGames.length === 0 ? (
@@ -258,8 +272,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )}
                 </div>
+                </>)}
 
                 {/* 5. ERA 推移（累積実線 + 単試合破線） */}
+                {part === 'pitching' && (<>
                 {pitchingStats.length > 0 && (
                   <div className={`${card} p-5`}>
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">防御率推移</h2>
@@ -303,8 +319,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     )}
                   </div>
                 )}
+                </>)}
 
                 {/* 6. 打順別成績 (B-1) */}
+                {part === 'conditions' && (<>
                 {(() => {
                   const orders = [1,2,3,4,5,6,7,8,9]
                   const rows = orders.map(order => {
@@ -346,8 +364,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
                 {/* 7. 対戦相手別成績 (B-2 / L7-1: PA + RBI 追加 → table 形式) */}
+                {part === 'conditions' && (<>
                 {(() => {
                   const opponents = [...new Set(games.map(g => g.opponent))]
                   if (opponents.length < 2) return null
@@ -395,8 +415,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
                 {/* 8. 守備位置別成績 (N-1) */}
+                {part === 'conditions' && (<>
                 {(() => {
                   const posRows = FIELDING_POSITIONS.map(({ value, full }) => {
                     const posABs = allAtBats.filter(ab => ab.fielding_position === value)
@@ -435,8 +457,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
                 {/* 9. 月別打率 (L-3) */}
+                {part === 'trend' && (<>
                 {(() => {
                   const monthMap = new Map<string, GameWithAtBats[]>()
                   for (const g of sortedGames) {
@@ -465,8 +489,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
                 {/* 10. 球場別成績 (L-3) */}
+                {part === 'conditions' && (<>
                 {(() => {
                   const stadiumMap = new Map<string, GameWithAtBats[]>()
                   for (const g of games) {
@@ -512,8 +538,10 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
                 {/* 11. L6-3: マルチシーズン比較（「通算」表示時のみ） */}
+                {part === 'summary' && (<>
                 {season === 'all' && (() => {
                   const seasonMap = new Map<number, GameWithAtBats[]>()
                   for (const g of games) {
@@ -612,6 +640,7 @@ export default function AnalyticsTab({ games, stats, pitchingStats, allAtBats, s
                     </div>
                   )
                 })()}
+                </>)}
 
               </div>
             )

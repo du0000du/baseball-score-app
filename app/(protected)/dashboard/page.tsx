@@ -8,8 +8,9 @@ import DashboardTargetMeter from '@/app/(protected)/_components/DashboardTargetM
 import DashboardMilestoneToast from '@/app/(protected)/_components/DashboardMilestoneToast'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import StatCard from '@/app/(protected)/_components/ui/StatCard'
+import { BADGES } from '@/lib/badges'
 import SectionCard from '@/app/(protected)/_components/ui/SectionCard'
-import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { BarChart3, ChevronRight, TriangleAlert } from 'lucide-react'
 import { cookies } from 'next/headers'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import type { Team } from '@/lib/supabase/types'
@@ -28,17 +29,6 @@ export const metadata: Metadata = {
 }
 
 // 実績バッジ（達成済みの表示のみ。未達成分は「次のマイルストーン」が担当する）
-const BADGES: { id: string; label: string; emoji: string; cond: (s: BattingStats) => boolean }[] = [
-  { id: 'three_hundred', label: '.300打者',  emoji: '🏆', cond: (s) => (s.avg ?? 0) >= 0.300 },
-  { id: 'five_hr',       label: '5本塁打',   emoji: '💪', cond: (s) => s.hrs >= 5 },
-  { id: 'ten_hr',        label: '10本塁打',  emoji: '🔥', cond: (s) => s.hrs >= 10 },
-  { id: 'ten_rbi',       label: '10打点',    emoji: '⚡', cond: (s) => s.rbi >= 10 },
-  { id: 'ten_sb',        label: '10盗塁',    emoji: '💨', cond: (s) => s.sb >= 10 },
-  { id: 'ops_eight',     label: 'OPS .800+', emoji: '📈', cond: (s) => (s.ops ?? 0) >= 0.800 },
-  { id: 'ops_nine',      label: 'OPS .900+', emoji: '🌟', cond: (s) => (s.ops ?? 0) >= 0.900 },
-  { id: 'twenty_hits',   label: '20安打',    emoji: '🎯', cond: (s) => s.hits >= 20 },
-  { id: 'no_strikeout',  label: '無三振10打席', emoji: '🛡️', cond: (s) => s.strikeouts === 0 && s.pa >= 10 },
-]
 
 // 指標の種類に応じた表示フォーマット
 function fmtByKind(kind: 'count' | 'rate', v: number | null): string {
@@ -316,58 +306,16 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             </SectionCard>
           )}
 
-          {/* シーズン打撃成績の詳細（折りたたみ）：出塁率・長打率・7項目・安打内訳・実績バッジ・チーム別 */}
+          {/* U-6c: 出塁率・長打率・安打の内訳・実績バッジ・チーム別は成績画面へ移した */}
           {allAtBats.length > 0 && (
-            <SectionCard title="シーズン打撃成績の詳細" collapsible defaultOpen={false} storageKey="home-detail">
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <StatCard label="出塁率" value={fmtAvg(stats.obp)} />
-                  <StatCard label="長打率" value={fmtAvg(stats.slg)} />
-                </div>
-                <div className={`grid grid-cols-4 gap-1 text-center`}>
-                  <div><div className={smallVal}>{stats.pa}</div><div className={smallLabel}>打席</div></div>
-                  <div><div className={smallVal}>{stats.ab}</div><div className={smallLabel}>打数</div></div>
-                  <div><div className={smallVal}>{stats.hrs}</div><div className={smallLabel}>本塁打</div></div>
-                  <div><div className={smallVal}>{stats.sb}</div><div className={smallLabel}>盗塁</div></div>
-                </div>
-                {stats.hits > 0 && (
-                  <div className={`grid grid-cols-4 gap-1 pt-3 ${divider} text-center`}>
-                    <div><div className={smallVal}>{stats.hits - stats.doubles - stats.triples - stats.hrs}</div><div className={smallLabel}>単打</div></div>
-                    <div><div className={smallVal}>{stats.doubles}</div><div className={smallLabel}>二塁打</div></div>
-                    <div><div className={smallVal}>{stats.triples}</div><div className={smallLabel}>三塁打</div></div>
-                    <div><div className={smallVal}>{stats.hrs}</div><div className={smallLabel}>本塁打</div></div>
-                  </div>
-                )}
-                {(() => {
-                  const earned = BADGES.filter(b => b.cond(stats))
-                  if (earned.length === 0) return null
-                  return (
-                    <div className={`pt-3 ${divider}`}>
-                      <p className="text-xs text-sub2 mb-2">今シーズンの実績</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {earned.map(b => (
-                          <span key={b.id} className="flex items-center gap-1 text-xs bg-lv2 border border-s2 rounded-full px-2.5 py-1 text-sub1">
-                            <span>{b.emoji}</span><span>{b.label}</span>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })()}
-                {teamBreakdown.length > 0 && (
-                  <div className={`pt-3 ${divider} space-y-1.5`}>
-                    <p className="text-xs text-sub2">チーム別</p>
-                    {teamBreakdown.map(r => (
-                      <div key={r.id} className="flex items-center gap-2 text-xs">
-                        <span className="flex-1 min-w-0 truncate text-main font-medium">{r.name}</span>
-                        <span className="shrink-0 text-sub1 tabular-nums">{r.games}試合 {r.w}勝{r.l}敗{r.d}分</span>
-                        <span className="shrink-0 w-16 text-right text-sub1 tabular-nums">打率 {fmtAvg(r.avg)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </SectionCard>
+            <Link href="/stats" className="flex items-center gap-3 min-h-14 px-4 rounded-xl border border-s2 bg-lv1 hover:bg-lv2 transition-colors">
+              <BarChart3 className="w-5 h-5 text-theme shrink-0" aria-hidden />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-main">成績で詳しく見る</span>
+                <span className="block text-xs text-sub2 truncate">出塁率・長打率・安打の内訳・実績バッジ・チーム別</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-sub2 shrink-0" aria-hidden />
+            </Link>
           )}
 
           {/* ⑤ 目標と記録（折りたたみ）：次のマイルストーン・狙える記録・目標打率・ベスト比較・通算ベスト */}
