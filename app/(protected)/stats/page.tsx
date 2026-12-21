@@ -5,6 +5,9 @@ import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
+import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
+import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
+import { CalendarRange, Copy, Download } from 'lucide-react'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
@@ -37,7 +40,20 @@ interface GameWithAtBats extends Game {
   at_bats: AtBat[]
 }
 
-type Tab = 'season' | 'per-game' | 'log' | 'pitching' | 'direction' | 'direction2' | 'analytics'
+// U-6a: 7タブを4タブに（打撃・投手・打席ログ・分析）。打撃と分析は中で表示を切り替える
+type Tab = 'batting' | 'pitching' | 'log' | 'analytics'
+type BattingView = 'season' | 'per-game'
+type AnalyticsView = 'charts' | 'direction' | 'spray'
+// 以前のタブ名（sessionStorage に残っている値）を新しい場所へ移す
+const LEGACY_TAB: Record<string, { tab: Tab; batting?: BattingView; analytics?: AnalyticsView }> = {
+  'season':     { tab: 'batting', batting: 'season' },
+  'per-game':   { tab: 'batting', batting: 'per-game' },
+  'log':        { tab: 'log' },
+  'pitching':   { tab: 'pitching' },
+  'direction':  { tab: 'analytics', analytics: 'direction' },
+  'direction2': { tab: 'analytics', analytics: 'spray' },
+  'analytics':  { tab: 'analytics', analytics: 'charts' },
+}
 
 function formatDate(dateStr: string) {
   const [, m, d] = dateStr.split('-')
@@ -149,13 +165,10 @@ const PERIOD_LABELS: Record<PeriodPreset, string> = {
 }
 
 const TAB_LIST: { key: Tab; label: string }[] = [
-  { key: 'season',    label: 'シーズン累計' },
-  { key: 'per-game',  label: '試合別' },
+  { key: 'batting',   label: '打撃' },
+  { key: 'pitching',  label: '投手' },
   { key: 'log',       label: '打席ログ' },
-  { key: 'pitching',  label: '投手成績' },
-  { key: 'direction',  label: '打球方向' },
-  { key: 'direction2', label: 'スプレー' },
-  { key: 'analytics',  label: '分析' },
+  { key: 'analytics', label: '分析' },
 ]
 
 // B-5: CSV の1セル。カンマ・改行・ダブルクォートを含む値（チーム名・対戦相手など）を囲む
@@ -190,7 +203,11 @@ export default function StatsPage() {
     const m = document.cookie.match(new RegExp(`(?:^|; )${TEAM_COOKIE}=([^;]*)`))
     setTeamFilter(resolveTeamFilter(null, m ? decodeURIComponent(m[1]) : null, teams.map(t => t.id)))
   }, [teams])
-  const [tab, setTab] = useState<Tab>('season')
+  const [tab, setTab] = useState<Tab>('batting')
+  const [battingView, setBattingView] = useState<BattingView>('season')
+  const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('charts')
+  const changeBattingView = (v: BattingView) => { setBattingView(v); sessionStorage.setItem('baseball_stats_batting_view', v) }
+  const changeAnalyticsView = (v: AnalyticsView) => { setAnalyticsView(v); sessionStorage.setItem('baseball_stats_analytics_view', v) }
   const [tabVisible, setTabVisible] = useState(true)
   const [copiedFlash, setCopiedFlash] = useState(false)
   const [csvFlash, setCsvFlash] = useState(false)
@@ -203,9 +220,6 @@ export default function StatsPage() {
   const touchStartY = useRef<number | null>(null)
   // M7-3: タブ切り替え時のスクロール位置保存
   const scrollPositions = useRef<Record<string, number>>({})
-  // P-10: タブ自動スクロール用 ref
-  const tabScrollRef = useRef<HTMLDivElement>(null)
-  const tabButtonRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
 
   // P-2: シーズンごとのクライアントキャッシュ（タブ切り替え時のチラつき防止）
   const cacheRef = useRef<Map<number | 'all', { games: GameWithAtBats[]; pitchingStats: PitchingStat[] }>>(new Map())
@@ -213,10 +227,21 @@ export default function StatsPage() {
   // sessionStorage からタブ・シーズンを復元（SSR対策: useEffect で実行）
   useEffect(() => {
     const saved = sessionStorage.getItem('baseball_stats_tab')
-    const validTabs: Tab[] = ['season', 'per-game', 'log', 'pitching', 'direction', 'direction2', 'analytics']
+    const validTabs: Tab[] = ['batting', 'pitching', 'log', 'analytics']
     if (saved && validTabs.includes(saved as Tab)) {
       setTab(saved as Tab)
+    } else if (saved && LEGACY_TAB[saved]) {
+      // U-6a: 以前の7タブの値を新しいタブと表示に移す
+      const m = LEGACY_TAB[saved]
+      setTab(m.tab)
+      if (m.batting) setBattingView(m.batting)
+      if (m.analytics) setAnalyticsView(m.analytics)
+      sessionStorage.setItem('baseball_stats_tab', m.tab)
     }
+    const bv = sessionStorage.getItem('baseball_stats_batting_view')
+    if (bv === 'season' || bv === 'per-game') setBattingView(bv)
+    const av = sessionStorage.getItem('baseball_stats_analytics_view')
+    if (av === 'charts' || av === 'direction' || av === 'spray') setAnalyticsView(av)
     // 通算選択も復元する
     const savedSeason = sessionStorage.getItem('baseball_stats_season')
     if (savedSeason === 'all') {
@@ -231,13 +256,10 @@ export default function StatsPage() {
 
   // M7-5: タブに応じてドキュメントタイトルを更新
   const TAB_TITLES: Record<Tab, string> = {
-    'season':    'シーズン累計',
-    'per-game':  '試合別成績',
-    'log':       '打席ログ',
+    'batting':   '打撃成績',
     'pitching':  '投手成績',
-    'direction':  '打球方向',
-    'direction2': 'スプレーチャート',
-    'analytics':  '分析',
+    'log':       '打席ログ',
+    'analytics': '分析',
   }
   useEffect(() => {
     document.title = `${TAB_TITLES[tab]} | 草野球記録`
@@ -316,7 +338,7 @@ export default function StatsPage() {
   }, [periodPreset, customFrom, customTo, opponentFilter])
 
   // M-1: スワイプでタブ遷移（縦スクロール競合防止）
-  const SWIPE_TABS: Tab[] = ['season', 'per-game', 'log', 'pitching', 'direction', 'direction2', 'analytics']
+  const SWIPE_TABS: Tab[] = ['batting', 'pitching', 'log', 'analytics']
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX
     touchStartY.current = e.touches[0].clientY
@@ -360,17 +382,6 @@ export default function StatsPage() {
     })
   }
 
-  // P-10: タブ切り替え時にアクティブタブを中央にスクロール
-  useEffect(() => {
-    const btn = tabButtonRefs.current[tab]
-    const container = tabScrollRef.current
-    if (!btn || !container) return
-    const containerRect = container.getBoundingClientRect()
-    const btnRect = btn.getBoundingClientRect()
-    const scrollLeft = container.scrollLeft + (btnRect.left - containerRect.left)
-      - containerRect.width / 2 + btnRect.width / 2
-    container.scrollTo({ left: scrollLeft, behavior: 'smooth' })
-  }, [tab])
 
   // ────────────────────────────────────────────────
   // S-3: 任意軸フィルタの適用
@@ -471,29 +482,115 @@ export default function StatsPage() {
       .filter(r => r.games > 0)
   }, [teamFilter, teams, games])
 
+  // U-6a: CSV 出力とコピーは見出しの「…」メニューへ（表示中のタブの分だけ出す）
+  const exportBattingCsv = () => {
+                          const headers = ['日付', 'チーム', '対戦相手', '打順', '結果', 'RBI', '方向', '最終カウント']
+                          const rows = games.flatMap(g =>
+                            g.at_bats.map(ab => [
+                              g.game_date,
+                              teamNameById.get(g.team_id) ?? '',
+                              g.opponent,
+                              ab.batting_order,
+                              RESULT_TYPE_LABELS[ab.result_type] ?? ab.result_type,
+                              ab.rbi_count ?? 0,
+                              ab.direction ? (DIRECTION_LABELS[ab.direction] ?? ab.direction) : '',
+                              ab.count_balls !== null && ab.count_strikes !== null
+                                ? `${ab.count_balls}B-${ab.count_strikes}S`
+                                : '',
+                            ])
+                          )
+                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
+                          const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `batting_stats_${season}.csv`
+                          a.click()
+                          URL.revokeObjectURL(url)
+                          setCsvFlash(true)
+                          setTimeout(() => setCsvFlash(false), 1500)
+                        }
+  const copyBattingSummary = () => {
+                          const label = season === 'all' ? '通算' : `${season}年`
+                          const prefix = '⚾'
+                          const themeLine = ''
+                          const text = `${prefix}【${label}シーズン成績】\n打率 ${fmtAvg(stats.avg)} / OPS ${fmtDec(stats.ops, 3).replace(/^0/, '')}\n${stats.hits}安打 ${stats.hrs}本塁打 ${stats.rbi}打点\n#草野球 #baseball${themeLine}`
+                          navigator.clipboard.writeText(text).then(() => {
+                            setCopiedFlash(true)
+                            setTimeout(() => setCopiedFlash(false), 800)
+                          })
+                        }
+  const exportPitchingCsv = () => {
+                          const headers = ['日付', 'チーム', '対戦相手', '結果', '投球回', '被安打', '被本塁打', '奪三振', '与四球', '与死球', '失点', '自責点', '投球数', '完投']
+                          const resultLabels: Record<string, string> = { win: '勝', loss: '敗', save: 'S', hold: 'H', none: '-' }
+                          const rows = pitchingStats.map(ps => {
+                            const g = games.find(gm => gm.id === ps.game_id)
+                            return [
+                              g?.game_date ?? '',
+                              (g && teamNameById.get(g.team_id)) ?? '',
+                              g?.opponent ?? '',
+                              resultLabels[ps.result] ?? '-',
+                              formatIP(ps.innings_pitched),
+                              ps.hits_allowed,
+                              ps.home_runs_allowed,
+                              ps.strikeouts,
+                              ps.walks,
+                              ps.hit_batsmen,
+                              ps.runs_allowed,
+                              ps.earned_runs,
+                              ps.pitch_count ?? '',
+                              ps.complete_game ? '○' : '',
+                            ]
+                          })
+                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
+                          const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `pitching_stats_${season}.csv`
+                          a.click()
+                          URL.revokeObjectURL(url)
+                          setCsvFlash(true)
+                          setTimeout(() => setCsvFlash(false), 1500)
+                        }
+  const copyPitchingSummary = () => {
+                          const label = season === 'all' ? '通算' : `${season}年`
+                          const prefix = '⚾'
+                          const themeLine = ''
+                          const text = `${prefix}【${label} 投手成績】\n防御率 ${fmtERA(pStats.era)} / WHIP ${fmtDec(pStats.whip, 2)} / K/9 ${fmtDec(pStats.k9, 1)}\n${pStats.games}登板 ${pStats.wins}勝${pStats.losses}敗 ${formatIP(pStats.innings_pitched)}回 ${pStats.strikeouts}奪三振\n#草野球 #baseball${themeLine}`
+                          navigator.clipboard.writeText(text).then(() => {
+                            setCopiedFlash(true)
+                            setTimeout(() => setCopiedFlash(false), 800)
+                          })
+                        }
+  const headerMenu: PageMenuItem[] = [
+    ...(tab === 'batting' && allAtBats.length > 0 ? [
+      { label: '打撃成績を CSV で保存', onSelect: exportBattingCsv, icon: Download },
+      { label: '打撃成績をコピー', onSelect: copyBattingSummary, icon: Copy },
+    ] : []),
+    ...(tab === 'pitching' && pitchingStats.length > 0 ? [
+      { label: '投手成績を CSV で保存', onSelect: exportPitchingCsv, icon: Download },
+      { label: '投手成績をコピー', onSelect: copyPitchingSummary, icon: Copy },
+    ] : []),
+    { label: '年度別成績', href: '/stats/yearly', icon: CalendarRange },
+  ]
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold text-accent">成績</h1>
-          <Link
-            href="/stats/yearly"
-            className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 hover:text-main transition-colors whitespace-nowrap"
-          >
-            📅 年度別成績 →
-          </Link>
-        </div>
+      {/* U-6a: 見出し＋シーズン選択＋「…」メニュー（CSV・コピー・年度別） */}
+      <PageHeader title="成績" menu={headerMenu}>
         <select
           value={season}
+          aria-label="シーズン"
           onChange={(e) => handleSeasonChange(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
-          className="border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme transition-shadow duration-150"
+          className="h-11 border border-s2 rounded-xl pl-3 pr-7 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
         >
           <option value="all">通算</option>
           {years.map((y) => (
             <option key={y} value={y}>{y}年</option>
           ))}
         </select>
-      </div>
+      </PageHeader>
       {/* B-4b: チーム切り替え（チームが2つ以上のときだけ表示） */}
       {teams.length > 1 && (
         <div className="flex items-center gap-2 -mt-2">
@@ -623,41 +720,46 @@ export default function StatsPage() {
         )}
       </div>
 
-      {/* R-6: 二重タブ実装（PC=hidden lg:block / スマホ=fixed bottom-0）を撤廃し、
-            sticky top-0 z-30 の 1 つのタブに統合。R-1 グローバルナビ(z-40) と非干渉、
-            ページ内タブはサブナビとして上部 sticky にする方針（標準パターン）。 */}
-      {/* P-10: タブナビゲーション（自動スクロール＋グラデーションマスク） */}
+      {/* U-6a: タブは4つ。375px でも横スクロールせずに収まる（均等割り） */}
       <div className="sticky top-0 z-30 bg-lv2 border-b border-s2 -mx-4 px-4">
-        <div className="relative max-w-5xl mx-auto">
-          {/* 左フェード（先に戻れることを示す） */}
-          <div
-            className="absolute left-0 top-0 bottom-0 w-8 pointer-events-none z-10"
-            style={{ background: 'linear-gradient(to right, var(--bg_lv2) 0%, transparent 100%)' }}
-          />
-          {/* 右フェード（続きがあることを示す） */}
-          <div
-            className="absolute right-0 top-0 bottom-0 w-8 pointer-events-none z-10"
-            style={{ background: 'linear-gradient(to left, var(--bg_lv2) 0%, transparent 100%)' }}
-          />
-          {/* P-10: tabScrollRef をタブコンテナに付与 */}
-          <div ref={tabScrollRef} className="flex overflow-x-auto scrollbar-none">
-            {TAB_LIST.map(({ key, label }) => (
-              <button
-                key={key}
-                ref={el => { tabButtonRefs.current[key] = el }}
-                onClick={() => handleTabChange(key)}
-                className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px outline-none transition-colors duration-150 ${
-                  tab === key
-                    ? 'text-theme border-theme'
-                    : 'text-sub2 hover:text-main border-transparent'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div role="tablist" aria-label="成績の表示" className="max-w-5xl mx-auto grid grid-cols-4">
+          {TAB_LIST.map(({ key, label }) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => handleTabChange(key)}
+              className={`min-h-11 px-1 text-sm font-medium whitespace-nowrap border-b-2 -mb-px outline-none transition-colors duration-150 ${
+                tab === key
+                  ? 'text-theme border-theme'
+                  : 'text-sub2 hover:text-main border-transparent'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* U-6a: タブの中の表示切り替え（打撃：累計／試合別、分析：グラフ／打球方向／スプレー） */}
+      {!loading && tab === 'batting' && (
+        <SegmentedControl
+          ariaLabel="打撃成績の表示"
+          size="sm"
+          value={battingView}
+          onChange={changeBattingView}
+          options={[{ value: 'season', label: 'シーズン累計' }, { value: 'per-game', label: '試合別' }]}
+        />
+      )}
+      {!loading && tab === 'analytics' && (
+        <SegmentedControl
+          ariaLabel="分析の表示"
+          size="sm"
+          value={analyticsView}
+          onChange={changeAnalyticsView}
+          options={[{ value: 'charts', label: 'グラフ' }, { value: 'direction', label: '打球方向' }, { value: 'spray', label: 'スプレー' }]}
+        />
+      )}
 
       {loading ? (
         <div className="space-y-3 min-h-[520px]">
@@ -683,7 +785,7 @@ export default function StatsPage() {
         >
 
           {/* タブ1: シーズン累計 */}
-          {tab === 'season' && (
+          {tab === 'batting' && battingView === 'season' && (
             <div className="space-y-4">
               {games.length > 0 && (
                 <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-5">
@@ -798,60 +900,6 @@ export default function StatsPage() {
                       <StatRow left={{ label: '犠飛', value: stats.sac_fly }}   right={{ label: <StatTooltip label="RC27" />, value: fmtDec(stats.rc27, 2) }} />
                       <StatRow left={{ label: <StatTooltip label="IsoD" />, value: fmtAvg(stats.isod) }} right={{ label: <StatTooltip label="IsoP" />, value: fmtAvg(stats.isop) }} />
                     </div>
-                    {/* L6-2: CSVエクスポート + L6-6: 成績コピー（テーマ名付き） */}
-                    <div className="px-5 py-3 border-t border-s2 flex justify-end gap-2">
-                      {/* L6-2: CSV ダウンロード */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const headers = ['日付', 'チーム', '対戦相手', '打順', '結果', 'RBI', '方向', '最終カウント']
-                          const rows = games.flatMap(g =>
-                            g.at_bats.map(ab => [
-                              g.game_date,
-                              teamNameById.get(g.team_id) ?? '',
-                              g.opponent,
-                              ab.batting_order,
-                              RESULT_TYPE_LABELS[ab.result_type] ?? ab.result_type,
-                              ab.rbi_count ?? 0,
-                              ab.direction ? (DIRECTION_LABELS[ab.direction] ?? ab.direction) : '',
-                              ab.count_balls !== null && ab.count_strikes !== null
-                                ? `${ab.count_balls}B-${ab.count_strikes}S`
-                                : '',
-                            ])
-                          )
-                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
-                          const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
-                          const url = URL.createObjectURL(blob)
-                          const a = document.createElement('a')
-                          a.href = url
-                          a.download = `batting_stats_${season}.csv`
-                          a.click()
-                          URL.revokeObjectURL(url)
-                          setCsvFlash(true)
-                          setTimeout(() => setCsvFlash(false), 1500)
-                        }}
-                        className="text-xs text-sub2 hover:text-theme border border-s2 rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        ⬇ CSV
-                      </button>
-                      {/* L6-6: 成績コピー（テーマ名・ハッシュタグ付き） */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const label = season === 'all' ? '通算' : `${season}年`
-                          const prefix = '⚾'
-                          const themeLine = ''
-                          const text = `${prefix}【${label}シーズン成績】\n打率 ${fmtAvg(stats.avg)} / OPS ${fmtDec(stats.ops, 3).replace(/^0/, '')}\n${stats.hits}安打 ${stats.hrs}本塁打 ${stats.rbi}打点\n#草野球 #baseball${themeLine}`
-                          navigator.clipboard.writeText(text).then(() => {
-                            setCopiedFlash(true)
-                            setTimeout(() => setCopiedFlash(false), 800)
-                          })
-                        }}
-                        className="text-xs text-sub2 hover:text-theme border border-s2 rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        📋 コピー
-                      </button>
-                    </div>
                   </>
                 )}
               </div>
@@ -859,7 +907,7 @@ export default function StatsPage() {
           )}
 
           {/* タブ2: 試合別 */}
-          {tab === 'per-game' && (() => {
+          {tab === 'batting' && battingView === 'per-game' && (() => {
             return (
             <div className="space-y-4">
               <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
@@ -1073,64 +1121,6 @@ export default function StatsPage() {
                         <StatRow left={{ label: <StatTooltip label="K/9" />, value: fmtDec(pStats.k9, 1) }} />
                       )}
                     </div>
-                    {/* H8-5: CSV / シェアコピー（投手成績） */}
-                    <div className="px-5 py-3 border-t border-s2 flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const headers = ['日付', 'チーム', '対戦相手', '結果', '投球回', '被安打', '被本塁打', '奪三振', '与四球', '与死球', '失点', '自責点', '投球数', '完投']
-                          const resultLabels: Record<string, string> = { win: '勝', loss: '敗', save: 'S', hold: 'H', none: '-' }
-                          const rows = pitchingStats.map(ps => {
-                            const g = games.find(gm => gm.id === ps.game_id)
-                            return [
-                              g?.game_date ?? '',
-                              (g && teamNameById.get(g.team_id)) ?? '',
-                              g?.opponent ?? '',
-                              resultLabels[ps.result] ?? '-',
-                              formatIP(ps.innings_pitched),
-                              ps.hits_allowed,
-                              ps.home_runs_allowed,
-                              ps.strikeouts,
-                              ps.walks,
-                              ps.hit_batsmen,
-                              ps.runs_allowed,
-                              ps.earned_runs,
-                              ps.pitch_count ?? '',
-                              ps.complete_game ? '○' : '',
-                            ]
-                          })
-                          const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
-                          const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' })
-                          const url = URL.createObjectURL(blob)
-                          const a = document.createElement('a')
-                          a.href = url
-                          a.download = `pitching_stats_${season}.csv`
-                          a.click()
-                          URL.revokeObjectURL(url)
-                          setCsvFlash(true)
-                          setTimeout(() => setCsvFlash(false), 1500)
-                        }}
-                        className="text-xs text-sub2 hover:text-theme border border-s2 rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        ⬇ CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const label = season === 'all' ? '通算' : `${season}年`
-                          const prefix = '⚾'
-                          const themeLine = ''
-                          const text = `${prefix}【${label} 投手成績】\n防御率 ${fmtERA(pStats.era)} / WHIP ${fmtDec(pStats.whip, 2)} / K/9 ${fmtDec(pStats.k9, 1)}\n${pStats.games}登板 ${pStats.wins}勝${pStats.losses}敗 ${formatIP(pStats.innings_pitched)}回 ${pStats.strikeouts}奪三振\n#草野球 #baseball${themeLine}`
-                          navigator.clipboard.writeText(text).then(() => {
-                            setCopiedFlash(true)
-                            setTimeout(() => setCopiedFlash(false), 800)
-                          })
-                        }}
-                        className="text-xs text-sub2 hover:text-theme border border-s2 rounded-lg px-3 py-1.5 transition-colors"
-                      >
-                        📋 コピー
-                      </button>
-                    </div>
                   </div>
 
                   <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
@@ -1192,7 +1182,7 @@ export default function StatsPage() {
           )}
 
           {/* タブ5: 打球方向 */}
-          {tab === 'direction' && (
+          {tab === 'analytics' && analyticsView === 'direction' && (
             allAtBats.length === 0 ? (
               <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">
                 打席データがありません
@@ -1203,7 +1193,7 @@ export default function StatsPage() {
           )}
 
           {/* タブ5-2: スプレーチャート（direction2） */}
-          {tab === 'direction2' && (
+          {tab === 'analytics' && analyticsView === 'spray' && (
             games.length === 0 ? (
               <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2 text-sm">
                 試合データがありません
@@ -1214,7 +1204,7 @@ export default function StatsPage() {
           )}
 
           {/* タブ6: 分析 */}
-          {tab === 'analytics' && (
+          {tab === 'analytics' && analyticsView === 'charts' && (
             <AnalyticsTab
               games={games}
               stats={stats}

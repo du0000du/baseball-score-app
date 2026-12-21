@@ -9,7 +9,10 @@ import { MoreHorizontal, type LucideIcon } from 'lucide-react'
 
 export interface PageMenuItem {
   label: string
-  href: string
+  /** 移動先。onSelect と片方を指定する */
+  href?: string
+  /** U-6a: 移動ではなく操作（CSV 出力・コピーなど）のとき */
+  onSelect?: () => void
   icon?: LucideIcon
 }
 
@@ -68,18 +71,15 @@ function OverflowMenu({ items }: { items: PageMenuItem[] }) {
           role="menu"
           className="absolute right-0 top-full mt-2 z-40 min-w-[13rem] py-1 rounded-xl border border-s2 bg-lv1 shadow-lg animate-fade-in"
         >
-          {items.map(({ label, href, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-3 px-4 min-h-11 text-sm text-main hover:bg-lv2 whitespace-nowrap"
-            >
-              {Icon && <Icon className="w-4 h-4 text-sub1 shrink-0" aria-hidden />}
-              {label}
-            </Link>
-          ))}
+          {items.map(({ label, href, onSelect, icon: Icon }) => {
+            const cls = 'flex w-full items-center gap-3 px-4 min-h-11 text-sm text-main hover:bg-lv2 whitespace-nowrap text-left'
+            const inner = <>{Icon && <Icon className="w-4 h-4 text-sub1 shrink-0" aria-hidden />}{label}</>
+            return href ? (
+              <Link key={label} href={href} role="menuitem" onClick={() => setOpen(false)} className={cls}>{inner}</Link>
+            ) : (
+              <button key={label} type="button" role="menuitem" onClick={() => { setOpen(false); onSelect?.() }} className={cls}>{inner}</button>
+            )
+          })}
         </div>
       )}
     </div>
