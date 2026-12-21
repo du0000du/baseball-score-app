@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtERA, formatIP } from '@/lib/stats'
@@ -9,6 +9,8 @@ import { getAtBatLabel, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supab
 import type { AtBat, Game, PitchingStat, Direction, ResultType } from '@/lib/supabase/types'
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
+import { OverflowMenu } from '@/app/(protected)/_components/ui/PageHeader'
+import { Check, ChevronLeft, ClipboardList, CircleDot, Copy, MapPin, Pencil, Trash2 } from 'lucide-react'
 
 function formatDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-')
@@ -21,6 +23,7 @@ const PITCHING_RESULT_LABELS: Record<string, string> = {
 
 export default function GameDetailPage() {
   const params = useParams()
+  const router = useRouter()
   const gameId = params.id as string
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
@@ -35,6 +38,10 @@ export default function GameDetailPage() {
   const [isEditingNote, setIsEditingNote] = useState(false)
   const [prevGame, setPrevGame] = useState<NavGame | null>(null)
   const [nextGame, setNextGame] = useState<NavGame | null>(null)
+  // U-7a: 削除は「…」メニュー → 確認 → 削除 の2段階
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(false)
 
   useEffect(() => {
     const load = async () => {
@@ -87,62 +94,87 @@ export default function GameDetailPage() {
 
   const resultMark = game.result === 'win' ? '○' : game.result === 'loss' ? '●' : '△'
   const resultLabel = game.result === 'win' ? '勝利' : game.result === 'loss' ? '敗戦' : '引き分け'
-  const resultTextClass = game.result === 'win'
-    ? 'text-green-300 dark:text-green-500'
+  // U-7a: 勝敗はテーマの状態色（勝ち＝pos・負け＝neg・引き分け＝neu）
+  const resultBadgeClass = game.result === 'win'
+    ? 'bg-pos text-pos-t'
     : game.result === 'loss'
-    ? 'text-white/60 dark:text-sub2'
-    : 'text-yellow-300 dark:text-yellow-500'
+    ? 'bg-neg text-neg-t'
+    : 'bg-neu text-neu-t'
+
+  const handleDelete = async () => {
+    setDeleting(true)
+    const { error } = await supabase.from('games').delete().eq('id', game.id)
+    if (error) {
+      setDeleting(false)
+      setDeleteError(true)
+      return
+    }
+    router.push('/games')
+  }
 
   const card = 'bg-lv1 rounded-xl shadow-sm border border-s2'
   const sectionTitle = 'text-sm font-semibold text-sub1 uppercase tracking-wide'
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      {/* 戻るリンク + 複製して登録 + 前後ナビ（新規登録は右下のボタン） */}
+      {/* U-7a: 戻るリンク + 「…」メニュー（編集・複製・削除）+ 前後ナビ */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm flex items-center gap-1">
-            ← 試合一覧
+        <div className="flex items-center justify-between gap-2">
+          <Link href="/games" className="inline-flex items-center gap-1 min-h-11 -ml-1 pr-2 text-sm text-sub1 hover:text-main transition-colors">
+            <ChevronLeft className="w-4 h-4" aria-hidden />
+            試合一覧
           </Link>
-          <div className="flex items-center gap-2">
-            {/* R-3: 複製して新規登録（対戦相手・球場を引き継ぐ） */}
-            <Link
-              href={`/games/new?copy=${game.id}`}
-              className="text-xs bg-lv2 text-main border border-s2 rounded-lg px-3 py-1.5 font-medium hover:bg-lv1 transition-colors"
-            >
-              複製して登録
-            </Link>
-          </div>
+          <OverflowMenu
+            items={[
+              { label: '試合情報を編集', href: `/games/${game.id}/edit`, icon: Pencil },
+              { label: '複製して登録（相手・球場を引き継ぐ）', href: `/games/new?copy=${game.id}`, icon: Copy },
+              { label: 'この試合を削除', onSelect: () => setConfirmDelete(true), icon: Trash2, danger: true },
+            ]}
+          />
         </div>
+        {confirmDelete && (
+          <div role="alertdialog" aria-label="試合の削除" className="rounded-xl border border-neg-t/40 bg-neg p-3">
+            <p className="text-sm text-neg-t font-medium">この試合と打席・投手の記録をすべて削除しますか？元に戻せません。</p>
+            {deleteError && <p className="text-xs text-neg-t mt-1">削除できませんでした。時間をおいてもう一度お試しください。</p>}
+            <div className="flex justify-end gap-2 mt-3">
+              <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting}
+                className="btn min-h-11 px-4 rounded-lg text-sm bg-lv1 text-main border border-s2">
+                やめる
+              </button>
+              <button type="button" onClick={handleDelete} disabled={deleting}
+                className="btn min-h-11 px-4 rounded-lg text-sm font-semibold bg-neg-t text-lv1 disabled:opacity-50">
+                {deleting ? '削除中…' : '削除する'}
+              </button>
+            </div>
+          </div>
+        )}
         <GameNavBar prevGame={prevGame} nextGame={nextGame} />
       </div>
 
-      {/* 試合ヘッダー */}
-      <div className="bg-theme dark:bg-lv1 border border-theme/30 dark:border-s2 rounded-xl p-4 text-on-theme dark:text-main">
+      {/* 試合ヘッダー（U-7a: 塗りつぶしをやめ、勝敗はバッジで示す） */}
+      <div className={`${card} p-4`}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm text-white/80 dark:text-sub1">{formatDate(game.game_date)}</div>
+            <div className="text-sm text-sub1">{formatDate(game.game_date)}</div>
             {game.stadium && (
-              <div className="text-xs text-white/70 dark:text-sub2 mt-0.5">📍 {game.stadium}</div>
+              <div className="text-xs text-sub2 mt-0.5 flex items-center gap-1 min-w-0">
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{game.stadium}</span>
+              </div>
             )}
-            <div className="text-xl font-bold mt-1 truncate">vs {game.opponent}</div>
+            <div className="text-xl font-bold text-main mt-1 truncate">vs {game.opponent}</div>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-3xl font-bold tabular-nums">
+            <div className="text-3xl font-bold tabular-nums text-main">
               {game.score_us}
-              <span className="text-white/40 dark:text-sub2 mx-1 text-xl font-normal">-</span>
+              <span className="text-sub2 mx-1 text-xl font-normal">-</span>
               {game.score_them}
             </div>
-            <div className={`text-base font-bold mt-0.5 ${resultTextClass}`}>
+            <span className={`inline-block mt-1 text-sm font-bold px-2.5 py-0.5 rounded-full ${resultBadgeClass}`}>
               {resultMark} {resultLabel}
-            </div>
+            </span>
           </div>
         </div>
-        {game.notes && (
-          <div className="mt-3 text-sm text-white/70 dark:text-sub2 border-t border-white/20 dark:border-s2 pt-2">
-            {game.notes}
-          </div>
-        )}
       </div>
 
       {/* P-6: メモ — クリックで編集 */}
@@ -153,9 +185,9 @@ export default function GameDetailPage() {
             <button
               type="button"
               onClick={() => setIsEditingNote(true)}
-              className="text-xs text-theme hover:opacity-70 transition-opacity"
+              className="inline-flex items-center gap-1 text-xs text-theme hover:opacity-70 transition-opacity"
             >
-              ✏️ 編集
+              <Pencil className="w-3.5 h-3.5" aria-hidden />編集
             </button>
           )}
         </div>
@@ -171,7 +203,7 @@ export default function GameDetailPage() {
               className="w-full border border-s2 rounded-lg px-3 py-2 text-sm bg-lv2 text-main placeholder:text-sub2 focus:outline-none focus:ring-2 focus:ring-theme resize-none"
             />
             <div className="flex items-center justify-between mt-2">
-              {savedMemo && <span className="text-xs text-pos-t font-medium">✓ 保存しました</span>}
+              {savedMemo && <span className="inline-flex items-center gap-1 text-xs text-pos-t font-medium"><Check className="w-3.5 h-3.5" aria-hidden />保存しました</span>}
               {!savedMemo && <span className="text-xs text-sub2">{memo.length}/2000</span>}
               <div className="flex gap-2">
                 <button
@@ -209,7 +241,7 @@ export default function GameDetailPage() {
             className="w-full text-left text-sm rounded-lg px-2 py-1.5 hover:bg-lv2 transition-colors group"
           >
             {savedMemo
-              ? <span className="text-xs text-pos-t font-medium">✓ 保存しました</span>
+              ? <span className="inline-flex items-center gap-1 text-xs text-pos-t font-medium"><Check className="w-3.5 h-3.5" aria-hidden />保存しました</span>
               : memo
               ? <span className="text-main whitespace-pre-wrap">{memo}</span>
               : <span className="text-sub2">タップしてメモを追加…</span>
@@ -218,36 +250,29 @@ export default function GameDetailPage() {
         )}
       </div>
 
-      {/* アクションボタン（M8-2: 入力済みで文言・色を出し分け） */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* 入力ボタン（M8-2: 入力済みで文言・色を出し分け。U-7a: 試合情報の編集は「…」へ、絵文字はアイコンに） */}
+      <div className="grid grid-cols-2 gap-3">
         <Link
           href={`/games/${game.id}/at-bats`}
-          className={`flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm ${
+          className={`flex items-center justify-center gap-2 min-h-12 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm ${
             atBats.length > 0
-              ? 'bg-lv2 text-main border border-s2'
-              : 'bg-pos text-pos-t border border-pos/40'
-          }`}
-        >
-          <span className="text-2xl leading-none">🏏</span>
-          <span>{atBats.length > 0 ? '打席を編集' : '打席入力'}</span>
-        </Link>
-        <Link
-          href={`/games/${game.id}/pitching`}
-          className={`flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm ${
-            pitching
               ? 'bg-lv2 text-main border border-s2'
               : 'bg-theme text-on-theme'
           }`}
         >
-          <span className="text-2xl leading-none">⚾</span>
-          <span>{pitching ? '投球を編集' : '投球入力'}</span>
+          <ClipboardList className="w-5 h-5" aria-hidden />
+          <span>{atBats.length > 0 ? '打席を編集' : '打席を入力'}</span>
         </Link>
         <Link
-          href={`/games/${game.id}/edit`}
-          className="flex flex-col items-center justify-center gap-1.5 py-4 rounded-xl font-semibold text-sm bg-lv2 text-main border border-s2 hover:bg-s2 transition-colors shadow-sm"
+          href={`/games/${game.id}/pitching`}
+          className={`flex items-center justify-center gap-2 min-h-12 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity shadow-sm ${
+            pitching
+              ? 'bg-lv2 text-main border border-s2'
+              : atBats.length > 0 ? 'bg-theme text-on-theme' : 'bg-lv1 text-main border border-s2'
+          }`}
         >
-          <span className="text-2xl leading-none">✏️</span>
-          <span>編集</span>
+          <CircleDot className="w-5 h-5" aria-hidden />
+          <span>{pitching ? '投球を編集' : '投球を入力'}</span>
         </Link>
       </div>
 
@@ -268,35 +293,35 @@ export default function GameDetailPage() {
             <div className="grid grid-cols-8 gap-1 text-center text-xs bg-lv2 rounded-lg p-3 mb-3">
               <div>
                 <div className="font-bold text-sm text-accent">{fmtAvg(batting.avg)}</div>
-                <div className="text-sub2 mt-0.5">打率</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">打率</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.ab}</div>
-                <div className="text-sub2 mt-0.5">打数</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">打数</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.hits}</div>
-                <div className="text-sub2 mt-0.5">安打</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">安打</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.hrs}</div>
-                <div className="text-sub2 mt-0.5">HR</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">HR</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.rbi}</div>
-                <div className="text-sub2 mt-0.5">打点</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">打点</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.sb}</div>
-                <div className="text-sub2 mt-0.5">盗塁</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">盗塁</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.strikeouts}</div>
-                <div className="text-sub2 mt-0.5">三振</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">三振</div>
               </div>
               <div>
                 <div className="font-semibold text-main text-sm">{batting.walks + batting.hbp}</div>
-                <div className="text-sub2 mt-0.5">四死球</div>
+                <div className="text-sub2 mt-0.5 text-[10px] whitespace-nowrap">四死球</div>
               </div>
             </div>
 
@@ -326,7 +351,7 @@ export default function GameDetailPage() {
                         {posDef.label}
                       </span>
                     )}
-                    <span className={`text-sm font-medium flex-1 min-w-0 truncate ${isHit ? 'text-green-600 dark:text-green-400' : 'text-main'}`}>
+                    <span className={`text-sm font-medium flex-1 min-w-0 truncate ${isHit ? 'text-pos-t' : 'text-main'}`}>
                       {label}
                     </span>
                     {/* M8-3: 最終カウント・打球方向バッジ */}
@@ -342,7 +367,7 @@ export default function GameDetailPage() {
                     )}
                     <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                       {rbiVal > 0 && (
-                        <span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 px-1.5 py-0.5 rounded">
+                        <span className="text-xs bg-neu text-neu-t px-1.5 py-0.5 rounded">
                           打点{rbiVal > 1 ? rbiVal : ''}
                         </span>
                       )}
@@ -350,7 +375,7 @@ export default function GameDetailPage() {
                         <span className="text-xs bg-theme/10 text-theme px-1.5 py-0.5 rounded">得点</span>
                       )}
                       {sbVal > 0 && (
-                        <span className="text-xs bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 px-1.5 py-0.5 rounded">
+                        <span className="text-xs bg-pos text-pos-t px-1.5 py-0.5 rounded">
                           盗塁{sbVal > 1 ? sbVal : ''}
                         </span>
                       )}
