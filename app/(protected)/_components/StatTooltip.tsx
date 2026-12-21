@@ -59,7 +59,7 @@ export default function StatTooltip({ label }: { label: string }) {
       {isTouch && show && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/30"
+            className="fixed inset-0 z-40 bg-main/30"
             onClick={() => setShow(false)}
           />
           <div className="fixed inset-x-0 bottom-0 z-50 bg-lv1 border-t border-s2 rounded-t-2xl p-6 shadow-2xl">

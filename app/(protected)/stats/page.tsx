@@ -1317,14 +1317,14 @@ export default function StatsPage() {
 
       {/* L-2: コピートースト */}
       {copiedFlash && (
-        <div className="fixed bottom-16 lg:bottom-6 left-1/2 -translate-x-1/2 bg-pos text-pos-t text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 bg-pos text-pos-t text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
           ✓ コピーしました
         </div>
       )}
       {/* L6-2: CSV ダウンロードトースト */}
       {csvFlash && (
-        <div className="fixed bottom-16 lg:bottom-6 left-1/2 -translate-x-1/2 bg-lv1 border border-s2 text-main text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
-          ⬇ CSV downloaded
+        <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6 left-1/2 -translate-x-1/2 bg-lv1 border border-s2 text-main text-sm font-semibold px-4 py-2 rounded-full shadow-lg animate-fade-in-out z-50 whitespace-nowrap">
+          CSV を保存しました
         </div>
       )}
     </div>

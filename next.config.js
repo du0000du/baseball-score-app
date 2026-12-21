@@ -37,6 +37,10 @@ const nextConfig = {
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },
+  // U-6d: 旧「年度別成績」ページは削除し、成績画面の 打撃 › 年度別 へ転送する（ブックマーク対策）
+  async redirects() {
+    return [{ source: '/stats/yearly', destination: '/stats?view=yearly', permanent: false }]
+  },
 }
 
 module.exports = nextConfig

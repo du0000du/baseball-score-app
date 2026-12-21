@@ -11,6 +11,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar,
 } from 'recharts'
+import { TrendingUp } from 'lucide-react'
 
 interface GameWithAtBats extends Game {
   at_bats: AtBat[]
@@ -52,13 +53,15 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
             const card = 'bg-lv1 rounded-xl shadow-sm border border-s2'
 
             // 1. 安打種別データ
+            // U-6d: 色は種別ごとに固定（以前は並び順で決まり、三塁打0本だと本塁打の色がずれていた）。
+            // テーマ色の濃淡で単打→三塁打、本塁打だけアクセント色にして、どのテーマでも見分けられるようにする。
+            const tint = (pct: number) => `color-mix(in srgb, var(--theme) ${pct}%, var(--bg_lv1))`
             const hitTypeData = [
-              { name: '単打', value: stats.hits - stats.doubles - stats.triples - stats.hrs },
-              { name: '二塁打', value: stats.doubles },
-              { name: '三塁打', value: stats.triples },
-              { name: '本塁打', value: stats.hrs },
+              { name: '単打', value: stats.hits - stats.doubles - stats.triples - stats.hrs, color: 'var(--theme)' },
+              { name: '二塁打', value: stats.doubles, color: tint(60) },
+              { name: '三塁打', value: stats.triples, color: tint(35) },
+              { name: '本塁打', value: stats.hrs, color: 'var(--accent)' },
             ].filter(d => d.value > 0)
-            const HIT_COLORS = ['var(--theme)', '#60a5fa', '#f97316', 'var(--pos_text)']
 
             // 2. 試合別 RBI/HR データ（古い順）
             const sortedGames = [...games].sort((a, b) => a.game_date.localeCompare(b.game_date))
@@ -137,8 +140,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                             outerRadius={90}
                             dataKey="value"
                           >
-                            {hitTypeData.map((entry, index) => (
-                              <Cell key={entry.name} fill={HIT_COLORS[index]} />
+                            {hitTypeData.map(entry => (
+                              <Cell key={entry.name} fill={entry.color} stroke="var(--bg_lv1)" />
                             ))}
                           </Pie>
                           <Tooltip formatter={(value: number, name: string) => [`${value}本`, name]} />
@@ -150,9 +153,9 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-3 justify-center mt-2">
-                      {hitTypeData.map((entry, i) => (
+                      {hitTypeData.map(entry => (
                         <span key={entry.name} className="flex items-center gap-1 text-xs text-sub1">
-                          <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: HIT_COLORS[i] }} />
+                          <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: entry.color }} />
                           {entry.name}: {entry.value}
                         </span>
                       ))}
@@ -168,7 +171,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">打率推移</h2>
                     <ResponsiveContainer width="100%" height={200}>
                       <LineChart data={avgChartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                         <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                         <YAxis
                           tickFormatter={(v) => fmtAvg(v)}
@@ -210,7 +213,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">OPS 推移</h2>
                     <ResponsiveContainer width="100%" height={200}>
                       <LineChart data={opsData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                         <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                         <YAxis
                           domain={[0, 1.4]}
@@ -239,12 +242,12 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">試合別 RBI / HR</h2>
                     <ResponsiveContainer width="100%" height={160}>
                       <BarChart data={rbiHrData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                         <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                         <Tooltip />
                         <Bar dataKey="rbi" name="打点" fill="var(--theme)" />
-                        <Bar dataKey="hr" name="HR" fill="#f97316" />
+                        <Bar dataKey="hr" name="HR" fill="var(--accent)" />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -339,12 +342,12 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="text-xs text-sub2 border-b border-s2">
-                              <th className="text-left py-2">打順</th>
-                              <th className="px-2 py-2">打席</th>
-                              <th className="px-2 py-2">打率</th>
-                              <th className="px-2 py-2">安打</th>
-                              <th className="px-2 py-2">HR</th>
-                              <th className="px-2 py-2">打点</th>
+                              <th className="text-left py-2 whitespace-nowrap">打順</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打席</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打率</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">安打</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">HR</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打点</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-s2">
@@ -385,13 +388,13 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="text-xs text-sub2 border-b border-s2">
-                              <th className="text-left py-2">相手</th>
-                              <th className="px-2 py-2">試合</th>
-                              <th className="px-2 py-2">打席</th>
-                              <th className="px-2 py-2">打率</th>
-                              <th className="px-2 py-2">安打</th>
-                              <th className="px-2 py-2">HR</th>
-                              <th className="px-2 py-2">打点</th>
+                              <th className="text-left py-2 whitespace-nowrap">相手</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">試合</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打席</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打率</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">安打</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">HR</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打点</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-s2">
@@ -434,11 +437,11 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="text-xs text-sub2 border-b border-s2">
-                              <th className="text-left py-2">ポジション</th>
-                              <th className="px-2 py-2">打席</th>
-                              <th className="px-2 py-2">打率</th>
-                              <th className="px-2 py-2">安打</th>
-                              <th className="px-2 py-2">HR</th>
+                              <th className="text-left py-2 whitespace-nowrap">ポジション</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打席</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打率</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">安打</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">HR</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-s2">
@@ -479,7 +482,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                       <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">月別打率</h2>
                       <ResponsiveContainer width="100%" height={140}>
                         <BarChart data={monthData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                           <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                           <YAxis domain={[0, 0.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
                           <Tooltip formatter={(v: number, name: string) => [v.toFixed(3).replace(/^0/, ''), '打率']} />
@@ -515,11 +518,11 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="text-xs text-sub2 border-b border-s2">
-                              <th className="text-left py-2">球場</th>
-                              <th className="px-2 py-2">試合</th>
-                              <th className="px-2 py-2">打率</th>
-                              <th className="px-2 py-2">安打</th>
-                              <th className="px-2 py-2">HR</th>
+                              <th className="text-left py-2 whitespace-nowrap">球場</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">試合</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">打率</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">安打</th>
+                              <th className="px-1.5 py-2 whitespace-nowrap">HR</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-s2">
@@ -569,7 +572,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <p className="text-xs text-sub2 mb-2">打率推移</p>
                         <ResponsiveContainer width="100%" height={140}>
                           <BarChart data={seasonData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                             <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                             <YAxis domain={[0, 0.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(2)} />
                             <Tooltip formatter={(v: number) => [v.toFixed(3).replace(/^0/, ''), '打率']} />
@@ -581,7 +584,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <p className="text-xs text-sub2 mb-2">OPS推移</p>
                         <ResponsiveContainer width="100%" height={140}>
                           <BarChart data={seasonData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="var(--border_lv2)" />
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
                             <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
                             <YAxis domain={[0, 1.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
                             <Tooltip formatter={(v: number) => [v.toFixed(3).replace(/^0/, ''), 'OPS']} />
@@ -617,8 +620,9 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                           n >= threshold ? 'text-pos-t' : n <= -threshold ? 'text-neg-t' : 'text-sub1'
                         return (
                           <div className="mt-3 pt-3 border-t border-s2 bg-lv2 rounded-lg p-3">
-                            <p className="text-xs text-sub2 mb-2">
-                              📊 前シーズン比 {prev.year} → {latest.year}
+                            <p className="text-xs text-sub2 mb-2 flex items-center gap-1">
+                              <TrendingUp className="w-3.5 h-3.5" aria-hidden />
+                              前シーズン比 {prev.year} → {latest.year}
                             </p>
                             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                               <span className={diffCls(avgDiff)}>
