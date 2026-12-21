@@ -97,13 +97,13 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
   const handleDelete = (team: TeamRow) =>
     run(async () => supabase.from('teams').delete().eq('id', team.id), '削除に失敗しました')
 
-  const inputClass = 'w-full min-w-0 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
-  const smallBtn = 'shrink-0 text-xs px-2.5 py-1.5 rounded-lg border border-s2 text-sub1 hover:bg-lv2 disabled:opacity-40 btn'
+  const inputClass = 'w-full min-w-0 min-h-11 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
+  const smallBtn = 'shrink-0 text-xs min-h-9 px-3 rounded-lg border border-s2 text-sub1 hover:bg-lv2 disabled:opacity-40 btn'
 
   return (
-    <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-4">
+    <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-4 space-y-4">
       <div>
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">所属チーム</h2>
+        <h3 className="text-sm font-semibold text-sub1 tracking-wide">所属チーム</h3>
         <p className="text-xs text-sub2 mt-1">
           複数のチームに所属している場合は、チームごとに試合を記録できます。新しい試合は「既定」のチームで登録されます。
         </p>
@@ -186,14 +186,14 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
         <button
           onClick={handleAdd}
           disabled={busy || !validName(newName)}
-          className="shrink-0 bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium px-4 py-2 rounded-lg text-sm btn"
+          className="shrink-0 min-h-11 bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium px-4 rounded-lg text-sm btn"
         >
           追加
         </button>
       </div>
 
       {error && <p className="text-sm text-neg-t">{error}</p>}
-      <p className="text-[10px] text-sub2">
+      <p className="text-xs leading-relaxed text-sub2">
         既定チームは退団・削除できません（先に別のチームを既定にしてください）。試合が登録されているチームは削除できず、退団にすると過去の成績を残したまま新しい試合の選択肢から外れます。
       </p>
     </div>
