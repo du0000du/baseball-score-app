@@ -369,6 +369,12 @@ export default function StatsPage() {
   // M-1: スワイプでタブ遷移（縦スクロール競合防止）
   const SWIPE_TABS: Tab[] = ['batting', 'pitching', 'log', 'analytics']
   const handleTouchStart = (e: React.TouchEvent) => {
+    // 横スクロールできる表（年度別・試合別など）の上で始まったスワイプは、表のスクロールとして扱いタブを切り替えない
+    if (startsInHorizontalScroller(e.target, e.currentTarget)) {
+      touchStartX.current = null
+      touchStartY.current = null
+      return
+    }
     touchStartX.current = e.touches[0].clientX
     touchStartY.current = e.touches[0].clientY
   }
@@ -1334,4 +1340,17 @@ export default function StatsPage() {
       )}
     </div>
   )
+}
+
+// タッチの開始位置から外側へたどり、横にスクロールできる要素（はみ出していて overflow-x が auto/scroll）の中か調べる
+function startsInHorizontalScroller(target: EventTarget, boundary: EventTarget): boolean {
+  let el = target instanceof Element ? target : null
+  while (el && el !== boundary) {
+    if (el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1) {
+      const ox = getComputedStyle(el).overflowX
+      if (ox === 'auto' || ox === 'scroll') return true
+    }
+    el = el.parentElement
+  }
+  return false
 }
