@@ -122,6 +122,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const allAtBats = typedGames.flatMap((g) => g.at_bats)
   const stats = calcBattingStats(allAtBats)
   const recentGames = typedGames.slice(0, 5)
+  // 直近5試合の成績は「出場した試合」= 1打席以上ある試合だけで数える（未入力・不出場の試合は飛ばす）
+  const recentPlayed = typedGames.filter(g => g.at_bats.length > 0).slice(0, 5)
 
   const wins = typedGames.filter((g) => g.result === 'win').length
   const losses = typedGames.filter((g) => g.result === 'loss').length
@@ -157,9 +159,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
     g => g.at_bats.length === 0 && !(g.notes && g.notes.trim() !== '')
   ).length
 
-  const recentAtBats = recentGames.flatMap((g) => g.at_bats)
+  const recentAtBats = recentPlayed.flatMap((g) => g.at_bats)
   const recentStats = calcBattingStats(recentAtBats)
-  const recentN = Math.min(5, typedGames.length)
+  const recentN = recentPlayed.length
   const avgDiff = recentAtBats.length > 0 && stats.avg !== null ? (recentStats.avg ?? 0) - (stats.avg ?? 0) : null
   const diffClass = avgDiff === null ? '' : avgDiff >= 0.010 ? 'text-pos-t' : avgDiff <= -0.010 ? 'text-neg-t' : 'text-sub2'
   // U-4: 符号付きで「+.021」の形にそろえる（以前は負の値が -0.021 と表示されていた）
@@ -221,8 +223,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const avgCmp = rateDelta(stats.avg, careerStats.avg)
   const opsCmp = rateDelta(stats.ops, careerStats.ops)
   const fmtOps = (v: number | null) => v === null ? '---' : fmtDec(v, 3).replace(/^0/, '')
-  // 直近5試合の帯は古い順（左）→ 新しい順（右）
-  const recentStrip = [...recentGames].reverse()
+  // 直近出場5試合の帯は古い順（左）→ 新しい順（右）
+  const recentStrip = [...recentPlayed].reverse()
   const homeRecentGames = recentGames.slice(0, 3)
   const goalsCount = nextMilestones.length + recommendations.length + (hasPersonalBests ? 2 : 0)
   const hasPastSeason = seasonAggs.some(s => s.season !== displayYear)
@@ -282,20 +284,20 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
             </div>
           )}
 
-          {/* ③ 直近5試合の帯 */}
+          {/* ③ 直近出場5試合の帯（1打席以上ある試合のみ） */}
           {recentAtBats.length > 0 && (
             <SectionCard
-              title={`直近${recentN}試合`}
+              title={`直近出場${recentN}試合`}
               aside={<span className="tabular-nums">打率 {fmtAvg(recentStats.avg)}{avgDiff !== null && <span className={`ml-1 ${diffClass}`}>（今季比 {diffLabel}）</span>}</span>}
             >
               <ol className="grid grid-cols-5 gap-1.5">
                 {recentStrip.map(g => {
                   const gs = calcBattingStats(g.at_bats)
-                  const tone = g.at_bats.length === 0 ? 'bg-lv2 text-sub2' : gs.hits > 0 ? 'bg-pos text-pos-t' : 'bg-lv2 text-sub1'
+                  const tone = gs.hits > 0 ? 'bg-pos text-pos-t' : 'bg-lv2 text-sub1'
                   return (
                     <li key={g.id}>
                       <Link href={`/games/${g.id}`} className={`flex flex-col items-center justify-center min-h-14 rounded-lg ${tone}`}>
-                        <span className="text-sm font-bold tabular-nums">{g.at_bats.length === 0 ? '—' : `${gs.hits}-${gs.ab}`}</span>
+                        <span className="text-sm font-bold tabular-nums">{`${gs.hits}-${gs.ab}`}</span>
                         <span className="text-[11px] opacity-80 tabular-nums">{formatDate(g.game_date)}</span>
                       </Link>
                     </li>

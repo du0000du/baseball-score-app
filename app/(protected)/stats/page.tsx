@@ -163,8 +163,8 @@ type PeriodPreset = 'all' | 'last5' | 'last10' | 'month' | 'custom'
 
 const PERIOD_LABELS: Record<PeriodPreset, string> = {
   all: '全期間',
-  last5: '直近5試合',
-  last10: '直近10試合',
+  last5: '直近出場5試合',
+  last10: '直近出場10試合',
   month: '今月',
   custom: '期間指定',
 }
@@ -436,10 +436,15 @@ export default function StatsPage() {
       if (customFrom) gs = gs.filter(g => g.game_date >= customFrom)
       if (customTo)   gs = gs.filter(g => g.game_date <= customTo)
     } else if (periodPreset === 'last5' || periodPreset === 'last10') {
-      gs = gs.slice(0, periodPreset === 'last5' ? 5 : 10)
+      // 直近N試合は「出場した試合」で数える：1打席以上ある試合（投手のみの出場も含める）。
+      // 打席未入力・不出場の試合は飛ばして、さかのぼって N 試合そろえる
+      const pitched = new Set(allPitchingStats.map(ps => ps.game_id))
+      gs = gs
+        .filter(g => g.at_bats.length > 0 || pitched.has(g.id))
+        .slice(0, periodPreset === 'last5' ? 5 : 10)
     }
     return gs
-  }, [allGames, teamFilter, opponentFilter, periodPreset, customFrom, customTo])
+  }, [allGames, allPitchingStats, teamFilter, opponentFilter, periodPreset, customFrom, customTo])
 
   const pitchingStats = useMemo(() => {
     if (games.length === allGames.length) return allPitchingStats
