@@ -14,6 +14,8 @@ export interface PageMenuItem {
   /** U-6a: 移動ではなく操作（CSV 出力・コピーなど）のとき */
   onSelect?: () => void
   icon?: LucideIcon
+  /** U-7a: 削除など取り消せない操作は赤字で表示する */
+  danger?: boolean
 }
 
 interface Props {
@@ -34,7 +36,8 @@ export default function PageHeader({ title, children, menu }: Props) {
   )
 }
 
-function OverflowMenu({ items }: { items: PageMenuItem[] }) {
+// U-7a: 試合詳細でも使えるよう公開
+export function OverflowMenu({ items }: { items: PageMenuItem[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -71,9 +74,9 @@ function OverflowMenu({ items }: { items: PageMenuItem[] }) {
           role="menu"
           className="absolute right-0 top-full mt-2 z-40 min-w-[13rem] py-1 rounded-xl border border-s2 bg-lv1 shadow-lg animate-fade-in"
         >
-          {items.map(({ label, href, onSelect, icon: Icon }) => {
-            const cls = 'flex w-full items-center gap-3 px-4 min-h-11 text-sm text-main hover:bg-lv2 whitespace-nowrap text-left'
-            const inner = <>{Icon && <Icon className="w-4 h-4 text-sub1 shrink-0" aria-hidden />}{label}</>
+          {items.map(({ label, href, onSelect, icon: Icon, danger }) => {
+            const cls = `flex w-full items-center gap-3 px-4 min-h-11 text-sm hover:bg-lv2 whitespace-nowrap text-left ${danger ? 'text-neg-t' : 'text-main'}`
+            const inner = <>{Icon && <Icon className={`w-4 h-4 shrink-0 ${danger ? 'text-neg-t' : 'text-sub1'}`} aria-hidden />}{label}</>
             return href ? (
               <Link key={label} href={href} role="menuitem" onClick={() => setOpen(false)} className={cls}>{inner}</Link>
             ) : (
