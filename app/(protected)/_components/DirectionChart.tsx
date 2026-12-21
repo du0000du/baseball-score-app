@@ -28,38 +28,24 @@ const OUT_TYPES = new Set(['strikeout', 'groundout', 'outfield_groundout', 'flyo
 
 type Mode = 'all' | 'hit' | 'out'
 
-function heatColor(pct: number): { fill: string; text: string } {
-  if (pct === 0) return { fill: '#f3f4f6', text: '#9ca3af' }
-  if (pct < 12)  return { fill: '#dbeafe', text: '#1e40af' }
-  if (pct < 22)  return { fill: '#60a5fa', text: '#1e3a8a' }
-  if (pct < 32)  return { fill: '#2563eb', text: 'white'   }
-  if (pct < 45)  return { fill: '#f97316', text: 'white'   }
-  return              { fill: '#dc2626', text: 'white'   }
+// U-6d: 色はテーマの色から作る（直書きの色をやめた）。
+// 全打球＝テーマ色、安打のみ＝良い色（pos）、アウトのみ＝悪い色（neg）を、割合に応じて濃くする。
+// 薄い段は本文色、濃い段はカード色の文字にして、どのテーマでも数字が読めるようにする。
+const MODE_BASE: Record<Mode, string> = { all: '--theme', hit: '--pos_text', out: '--neg_text' }
+const mix = (v: string, pct: number) => `color-mix(in srgb, var(${v}) ${pct}%, var(--bg_lv1))`
+
+function getColor(mode: Mode, pct: number): { fill: string; text: string } {
+  const base = MODE_BASE[mode]
+  if (pct === 0) return { fill: mix(base, 8),   text: 'var(--sub_text_lv2)' }
+  if (pct < 12)  return { fill: mix(base, 25),  text: 'var(--main_text)' }
+  if (pct < 22)  return { fill: mix(base, 45),  text: 'var(--main_text)' }
+  if (pct < 32)  return { fill: mix(base, 70),  text: 'var(--bg_lv1)' }
+  if (pct < 45)  return { fill: mix(base, 85),  text: 'var(--bg_lv1)' }
+  return              { fill: mix(base, 100), text: 'var(--bg_lv1)' }
 }
 
-function heatColorHit(pct: number): { fill: string; text: string } {
-  if (pct === 0) return { fill: '#f0fdf4', text: '#9ca3af' }
-  if (pct < 12)  return { fill: '#bbf7d0', text: '#166534' }
-  if (pct < 22)  return { fill: '#4ade80', text: '#14532d' }
-  if (pct < 32)  return { fill: '#16a34a', text: 'white'   }
-  if (pct < 45)  return { fill: '#15803d', text: 'white'   }
-  return              { fill: '#14532d', text: 'white'   }
-}
-
-function heatColorOut(pct: number): { fill: string; text: string } {
-  if (pct === 0) return { fill: '#fef2f2', text: '#9ca3af' }
-  if (pct < 12)  return { fill: '#fecaca', text: '#991b1b' }
-  if (pct < 22)  return { fill: '#f87171', text: '#7f1d1d' }
-  if (pct < 32)  return { fill: '#dc2626', text: 'white'   }
-  if (pct < 45)  return { fill: '#b91c1c', text: 'white'   }
-  return              { fill: '#7f1d1d', text: 'white'   }
-}
-
-function getColor(mode: Mode, pct: number) {
-  if (mode === 'hit') return heatColorHit(pct)
-  if (mode === 'out') return heatColorOut(pct)
-  return heatColor(pct)
-}
+const FIELD_BG = 'color-mix(in srgb, var(--pos_text) 8%, var(--bg_lv1))'
+const FIELD_LINE = 'color-mix(in srgb, var(--pos_text) 25%, var(--bg_lv1))'
 
 function toRad(deg: number) { return (deg * Math.PI) / 180 }
 
@@ -169,7 +155,7 @@ function DirectionChart({ atBats }: Props) {
               {/* green field bg */}
               <path
                 d={`M ${CX} ${CY} L ${CX - R} ${CY} A ${R} ${R} 0 0 1 ${CX + R} ${CY} Z`}
-                fill="#f0fdf4"
+                fill={FIELD_BG}
               />
               {/* sectors */}
               {sectors.map(({ dir, start, end }) => (
@@ -178,7 +164,7 @@ function DirectionChart({ atBats }: Props) {
                   d={arcPath(CX, CY, R, start, end)}
                   fill={getColor(mode, ofPct(dir)).fill}
                   fillOpacity="0.85"
-                  stroke="white"
+                  stroke="var(--bg_lv1)"
                   strokeWidth="2"
                 />
               ))}
@@ -199,7 +185,7 @@ function DirectionChart({ atBats }: Props) {
                 )
               })}
               {/* home plate dot */}
-              <circle cx={CX} cy={CY} r="5" fill="#374151" />
+              <circle cx={CX} cy={CY} r="5" fill="var(--sub_text_lv1)" />
             </svg>
 
             {/* legend */}
@@ -207,7 +193,7 @@ function DirectionChart({ atBats }: Props) {
               {OUTFIELD_ORDER.map(dir => (
                 <div key={dir} className="flex items-center gap-1 text-xs text-sub2">
                   <span className="inline-block w-2.5 h-2.5 rounded-sm"
-                    style={{ background: getColor(mode, ofPct(dir)).fill, border: '1px solid #e5e7eb' }} />
+                    style={{ background: getColor(mode, ofPct(dir)).fill, border: '1px solid var(--stroke_lv2)' }} />
                   {OUTFIELD_SHORT[dir]}&nbsp;({ofCnt[dir]})
                 </div>
               ))}
@@ -231,13 +217,13 @@ function DirectionChart({ atBats }: Props) {
               {/* infield diamond */}
               <polygon
                 points="150,62 232,148 150,234 68,148"
-                fill="#f0fdf4"
-                stroke="#d1fae5"
+                fill={FIELD_BG}
+                stroke={FIELD_LINE}
                 strokeWidth="1.5"
               />
               {/* pitcher mound */}
               <circle cx="150" cy="155" r="26"
-                fill="none" stroke="#d1fae5" strokeWidth="1" strokeDasharray="3,3" />
+                fill="none" stroke={FIELD_LINE} strokeWidth="1" strokeDasharray="3,3" />
               {/* positions */}
               {positions.map(({ pos, x, y }) => {
                 const pct = ifPct(pos)
@@ -245,7 +231,7 @@ function DirectionChart({ atBats }: Props) {
                 return (
                   <g key={pos}>
                     <circle cx={x} cy={y} r="22" fill={fill} fillOpacity="0.88"
-                      stroke="white" strokeWidth="1.5" />
+                      stroke="var(--bg_lv1)" strokeWidth="1.5" />
                     <text x={x} y={y - 2} textAnchor="middle" fontSize="9" fontWeight="700" fill={text}>
                       {pct.toFixed(0)}%
                     </text>
@@ -256,10 +242,10 @@ function DirectionChart({ atBats }: Props) {
                 )
               })}
               {/* base labels */}
-              <text x="247" y="153" fontSize="8" fill="#9ca3af">一塁</text>
-              <text x="150" y="251" textAnchor="middle" fontSize="8" fill="#9ca3af">本塁</text>
-              <text x="150" y="51"  textAnchor="middle" fontSize="8" fill="#9ca3af">二塁</text>
-              <text x="53"  y="153" textAnchor="end"    fontSize="8" fill="#9ca3af">三塁</text>
+              <text x="247" y="153" fontSize="8" fill="var(--sub_text_lv2)">一塁</text>
+              <text x="150" y="251" textAnchor="middle" fontSize="8" fill="var(--sub_text_lv2)">本塁</text>
+              <text x="150" y="51"  textAnchor="middle" fontSize="8" fill="var(--sub_text_lv2)">二塁</text>
+              <text x="53"  y="153" textAnchor="end"    fontSize="8" fill="var(--sub_text_lv2)">三塁</text>
             </svg>
 
             {/* legend */}
@@ -267,7 +253,7 @@ function DirectionChart({ atBats }: Props) {
               {INFIELD_ORDER.map(pos => (
                 <div key={pos} className="flex items-center gap-1 text-xs text-sub2">
                   <span className="inline-block w-2.5 h-2.5 rounded-full"
-                    style={{ background: getColor(mode, ifPct(pos)).fill, border: '1px solid #e5e7eb' }} />
+                    style={{ background: getColor(mode, ifPct(pos)).fill, border: '1px solid var(--stroke_lv2)' }} />
                   {INFIELD_FULL[pos]}&nbsp;({ifCnt[pos]})
                 </div>
               ))}
