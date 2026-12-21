@@ -8,6 +8,7 @@ import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
 import { Copy, Download } from 'lucide-react'
+import { BadgesCard, PitchingByOpponent, PitchingResultBreakdown, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
@@ -45,16 +46,18 @@ interface GameWithAtBats extends Game {
 type Tab = 'batting' | 'pitching' | 'log' | 'analytics'
 type BattingView = 'season' | 'per-game' | 'yearly'
 type PitchingView = 'season' | 'per-game' | 'yearly'
-type AnalyticsView = 'charts' | 'direction' | 'spray'
+// U-6c: 分析は「全体サマリー／打撃分析／投手分析」。打撃分析の中は「内訳／推移／条件別／打球」
+type AnalyticsView = 'summary' | 'batting' | 'pitching'
+type BattingAnalysis = 'breakdown' | 'trend' | 'conditions' | 'hits'
 // 以前のタブ名（sessionStorage に残っている値）を新しい場所へ移す
-const LEGACY_TAB: Record<string, { tab: Tab; batting?: BattingView; analytics?: AnalyticsView }> = {
+const LEGACY_TAB: Record<string, { tab: Tab; batting?: BattingView; analytics?: AnalyticsView; ba?: BattingAnalysis }> = {
   'season':     { tab: 'batting', batting: 'season' },
   'per-game':   { tab: 'batting', batting: 'per-game' },
   'log':        { tab: 'log' },
   'pitching':   { tab: 'pitching' },
-  'direction':  { tab: 'analytics', analytics: 'direction' },
-  'direction2': { tab: 'analytics', analytics: 'spray' },
-  'analytics':  { tab: 'analytics', analytics: 'charts' },
+  'direction':  { tab: 'analytics', analytics: 'batting', ba: 'hits' },
+  'direction2': { tab: 'analytics', analytics: 'batting', ba: 'hits' },
+  'analytics':  { tab: 'analytics', analytics: 'summary' },
 }
 
 function formatDate(dateStr: string) {
@@ -207,7 +210,9 @@ export default function StatsPage() {
   }, [teams])
   const [tab, setTab] = useState<Tab>('batting')
   const [battingView, setBattingView] = useState<BattingView>('season')
-  const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('charts')
+  const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('summary')
+  const [battingAnalysis, setBattingAnalysis] = useState<BattingAnalysis>('breakdown')
+  const changeBattingAnalysis = (v: BattingAnalysis) => { setBattingAnalysis(v); sessionStorage.setItem('baseball_stats_batting_analysis', v) }
   const [pitchingView, setPitchingView] = useState<PitchingView>('season')
   const changeBattingView = (v: BattingView) => { setBattingView(v); sessionStorage.setItem('baseball_stats_batting_view', v) }
   const changePitchingView = (v: PitchingView) => { setPitchingView(v); sessionStorage.setItem('baseball_stats_pitching_view', v) }
@@ -243,6 +248,7 @@ export default function StatsPage() {
       setTab(m.tab)
       if (m.batting) setBattingView(m.batting)
       if (m.analytics) setAnalyticsView(m.analytics)
+      if (m.ba) setBattingAnalysis(m.ba)
       sessionStorage.setItem('baseball_stats_tab', m.tab)
     }
     const bv = sessionStorage.getItem('baseball_stats_batting_view')
@@ -259,7 +265,12 @@ export default function StatsPage() {
       window.history.replaceState(null, '', window.location.pathname)
     }
     const av = sessionStorage.getItem('baseball_stats_analytics_view')
-    if (av === 'charts' || av === 'direction' || av === 'spray') setAnalyticsView(av)
+    if (av === 'summary' || av === 'batting' || av === 'pitching') setAnalyticsView(av)
+    // U-6a 時点の値（グラフ／打球方向／スプレー）を U-6c の区分へ移す
+    else if (av === 'charts') setAnalyticsView('summary')
+    else if (av === 'direction' || av === 'spray') { setAnalyticsView('batting'); setBattingAnalysis('hits') }
+    const ba = sessionStorage.getItem('baseball_stats_batting_analysis')
+    if (ba === 'breakdown' || ba === 'trend' || ba === 'conditions' || ba === 'hits') setBattingAnalysis(ba)
     // 通算選択も復元する
     const savedSeason = sessionStorage.getItem('baseball_stats_season')
     if (savedSeason === 'all') {
@@ -502,8 +513,10 @@ export default function StatsPage() {
 
   // U-6b: 年度別を開いたら全シーズン分を1度だけ読み込む（旧 /stats/yearly と同じ取り方）
   const needYearly = (tab === 'batting' && battingView === 'yearly') || (tab === 'pitching' && pitchingView === 'yearly')
+  // U-6c: 全体サマリーの「年度別チーム戦績」でも全シーズン分を使う
+  const needYearlyData = needYearly || (tab === 'analytics' && analyticsView === 'summary')
   useEffect(() => {
-    if (!needYearly || yearlyRaw || yearlyLoading) return
+    if (!needYearlyData || yearlyRaw || yearlyLoading) return
     setYearlyLoading(true)
     Promise.all([
       supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: true }),
@@ -513,7 +526,7 @@ export default function StatsPage() {
       setYearlyLoading(false)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needYearly])
+  }, [needYearlyData])
   const yearlyData = useMemo(() => {
     if (!yearlyRaw) return null
     const gs = filterByTeam(yearlyRaw.games, teamFilter)
@@ -809,7 +822,16 @@ export default function StatsPage() {
           size="sm"
           value={analyticsView}
           onChange={changeAnalyticsView}
-          options={[{ value: 'charts', label: 'グラフ' }, { value: 'direction', label: '打球方向' }, { value: 'spray', label: 'スプレー' }]}
+          options={[{ value: 'summary', label: '全体サマリー' }, { value: 'batting', label: '打撃分析' }, { value: 'pitching', label: '投手分析' }]}
+        />
+      )}
+      {!loading && tab === 'analytics' && analyticsView === 'batting' && (
+        <SegmentedControl
+          ariaLabel="打撃分析の表示"
+          size="sm"
+          value={battingAnalysis}
+          onChange={changeBattingAnalysis}
+          options={[{ value: 'breakdown', label: '内訳' }, { value: 'trend', label: '推移' }, { value: 'conditions', label: '条件別' }, { value: 'hits', label: '打球' }]}
         />
       )}
 
@@ -839,34 +861,6 @@ export default function StatsPage() {
           {/* タブ1: シーズン累計 */}
           {tab === 'batting' && battingView === 'season' && (
             <div className="space-y-4">
-              {games.length > 0 && (
-                <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-5">
-                  <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">チーム戦績</h2>
-                  <div className="grid grid-cols-5 gap-2 text-center text-sm">
-                    <div>
-                      <div className="text-xl font-bold text-accent">{games.length}</div>
-                      <div className="text-xs text-sub2 mt-0.5">試合</div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-bold text-accent">{wins}</div>
-                      <div className="text-xs text-sub2 mt-0.5">勝</div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-bold text-accent">{losses}</div>
-                      <div className="text-xs text-sub2 mt-0.5">負</div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-bold text-accent">{draws}</div>
-                      <div className="text-xs text-sub2 mt-0.5">分</div>
-                    </div>
-                    <div>
-                      <div className="text-xl font-bold text-accent">{winRate}</div>
-                      <div className="text-xs text-sub2 mt-0.5">勝率</div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {/* B-5: チーム別比較（全チーム表示・2チーム以上のときだけ） */}
               {teamCompare.length > 1 && (
                 <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
@@ -1237,27 +1231,6 @@ export default function StatsPage() {
           )}
 
           {/* タブ5: 打球方向 */}
-          {tab === 'analytics' && analyticsView === 'direction' && (
-            allAtBats.length === 0 ? (
-              <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">
-                打席データがありません
-              </div>
-            ) : (
-              <DirectionChart atBats={allAtBats} />
-            )
-          )}
-
-          {/* タブ5-2: スプレーチャート（direction2） */}
-          {tab === 'analytics' && analyticsView === 'spray' && (
-            games.length === 0 ? (
-              <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2 text-sm">
-                試合データがありません
-              </div>
-            ) : (
-              <SprayChart games={games} />
-            )
-          )}
-
           {/* U-6b: 年度別（打撃・投手）。季節の選択に関係なく全シーズンを並べる。チームの選択は効く */}
           {needYearly && (
             !yearlyData ? (
@@ -1265,7 +1238,6 @@ export default function StatsPage() {
             ) : tab === 'batting' ? (
               <>
                 <YearlyBattingTable data={yearlyData} onPickSeason={pickSeasonFromYearly} />
-                <YearlyTeamRecord data={yearlyData} />
                 <p className="text-xs text-sub2">年度を押すと、その年のシーズン累計を表示します。年度別はシーズンの選択や絞り込みに関係なく、全シーズンを並べます。</p>
               </>
             ) : (
@@ -1274,14 +1246,70 @@ export default function StatsPage() {
           )}
 
           {/* タブ6: 分析 */}
-          {tab === 'analytics' && analyticsView === 'charts' && (
-            <AnalyticsTab
-              games={games}
-              stats={stats}
-              pitchingStats={pitchingStats}
-              allAtBats={allAtBats}
-              season={season}
-            />
+          {/* U-6c: 分析タブ（全体サマリー／打撃分析／投手分析）。MECE：打者だけ→打撃分析、投手だけ→投手分析、両方とチームの勝敗→全体サマリー */}
+          {tab === 'analytics' && analyticsView === 'summary' && (
+            <div className="space-y-4">
+              <SummaryKpis stats={stats} pStats={pStats} wins={wins} losses={losses} draws={draws} />
+                {games.length > 0 && (
+                <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-5">
+                  <h2 className="text-sm font-semibold text-sub1 mb-3">チーム戦績</h2>
+                  <div className="grid grid-cols-5 gap-2 text-center text-sm">
+                    <div>
+                      <div className="text-xl font-bold text-accent">{games.length}</div>
+                      <div className="text-xs text-sub2 mt-0.5">試合</div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-bold text-accent">{wins}</div>
+                      <div className="text-xs text-sub2 mt-0.5">勝</div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-bold text-accent">{losses}</div>
+                      <div className="text-xs text-sub2 mt-0.5">負</div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-bold text-accent">{draws}</div>
+                      <div className="text-xs text-sub2 mt-0.5">分</div>
+                    </div>
+                    <div>
+                      <div className="text-xl font-bold text-accent">{winRate}</div>
+                      <div className="text-xs text-sub2 mt-0.5">勝率</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <AnalyticsTab part="summary" games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
+              {season !== 'all' && (
+                <p className="text-xs text-sub2 px-1">シーズンの選択を「通算」にすると、マルチシーズン比較も表示します。</p>
+              )}
+              {yearlyData ? <YearlyTeamRecord data={yearlyData} /> : null}
+              <BadgesCard stats={stats} />
+            </div>
+          )}
+          {tab === 'analytics' && analyticsView === 'batting' && (
+            battingAnalysis === 'hits' ? (
+              allAtBats.length === 0 ? (
+                <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">打席データがありません</div>
+              ) : (
+                <div className="space-y-4">
+                  <DirectionChart atBats={allAtBats} />
+                  <SprayChart games={games} />
+                </div>
+              )
+            ) : (
+              <AnalyticsTab part={battingAnalysis} games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
+            )
+          )}
+          {tab === 'analytics' && analyticsView === 'pitching' && (
+            pitchingStats.length === 0 ? (
+              <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">投手成績が登録されていません</div>
+            ) : (
+              <div className="space-y-4">
+                <PitchingResultBreakdown pitchingStats={pitchingStats} />
+                <AnalyticsTab part="pitching" games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
+                <PitchingByOpponent pitchingStats={pitchingStats} games={games} />
+              </div>
+            )
           )}
 
         </div>
