@@ -8,7 +8,7 @@ import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
 import TeamManager from './_TeamManager'
-import { LogOut } from 'lucide-react'
+import { Check, LogOut } from 'lucide-react'
 
 // 2026-12 リニューアル: 野球の情景から作った4テーマ。見本の色は各テーマの実際の値（背景・カード・ボタン・強調）
 const THEME_OPTIONS: { value: Theme; label: string; concept: string; swatch: [string, string, string, string] }[] = [
@@ -37,6 +37,7 @@ export default function SettingsPage() {
   const [availableSeasons, setAvailableSeasons] = useState<number[]>([])
   const [defaultSeason, setDefaultSeason] = useState<number>(currentYear)
   const [seasonSaved, setSeasonSaved] = useState(false)
+  const [targetError, setTargetError] = useState(false)
   const [targetAvg, setTargetAvg] = useState('')
   const [targetSaved, setTargetSaved] = useState(false)
 
@@ -108,202 +109,213 @@ export default function SettingsPage() {
     )
   }
 
-  const inputClass = "w-full border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
+  const inputClass = "w-full min-h-11 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
   const labelClass = "block text-sm font-medium text-main mb-1.5"
+  const card = 'bg-lv1 rounded-xl shadow-sm border border-s2 p-4'
+  const cardTitle = 'text-sm font-semibold text-sub1 tracking-wide'
+  const savedNote = (text: string) => (
+    <p role="status" className="inline-flex items-center gap-1 text-xs text-pos-t font-medium mt-1.5">
+      <Check className="w-3.5 h-3.5" aria-hidden />{text}
+    </p>
+  )
+
+  // U-7b: シーズンは選んだ時点で保存（以前の「保存」「◯年シーズン開始」の2ボタンをやめた）
+  const saveSeason = (y: number) => {
+    setDefaultSeason(y)
+    localStorage.setItem('baseball_stats_season', String(y))
+    setSeasonSaved(true)
+    setTimeout(() => setSeasonSaved(false), 2000)
+  }
+
+  const saveTarget = () => {
+    const val = parseFloat(targetAvg)
+    if (!isNaN(val) && val > 0 && val <= 1) {
+      localStorage.setItem('baseball_target_avg', String(val))
+      setTargetError(false)
+      setTargetSaved(true)
+      setTimeout(() => setTargetSaved(false), 2000)
+    } else {
+      setTargetError(true)
+    }
+  }
 
   return (
+    // U-7b: 設定を「見た目」「選手とチーム」「成績の表示」「アカウント」の4グループに整理
     <div className="max-w-lg space-y-6">
       <h1 className="text-2xl font-bold text-accent">設定</h1>
 
-      {/* テーマ */}
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6">
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-4">
-          表示テーマ
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {THEME_OPTIONS.map(({ value, label, concept, swatch }) => (
+      <SettingsGroup title="見た目">
+        <div className={card}>
+          <h3 className={`${cardTitle} mb-3`}>表示テーマ</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {THEME_OPTIONS.map(({ value, label, concept, swatch }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTheme(value)}
+                aria-pressed={theme === value}
+                className={`btn relative flex flex-col gap-2 p-3 rounded-xl border-2 text-left transition-colors ${
+                  theme === value ? 'border-theme' : 'border-s2 hover:border-s1'
+                }`}
+              >
+                {theme === value && (
+                  <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-theme text-on-theme inline-flex items-center justify-center" aria-hidden>
+                    <Check className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                {/* 見本（テーマ自体の色を見せるため、ここだけ実際の色を直接使う） */}
+                <span className="flex h-10 w-full overflow-hidden rounded-lg border border-s2" aria-hidden>
+                  {swatch.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}
+                </span>
+                <span className="text-sm font-semibold text-main">{label}</span>
+                <span className="text-xs leading-snug text-sub2">{concept}</span>
+              </button>
+            ))}
             <button
-              key={value}
               type="button"
-              onClick={() => setTheme(value)}
-              aria-pressed={theme === value}
-              className={`btn flex flex-col gap-2 p-3 rounded-xl border-2 text-left transition-colors ${
-                theme === value ? 'border-theme' : 'border-s2 hover:border-s1'
+              onClick={() => setTheme('system')}
+              aria-pressed={theme === 'system'}
+              className={`btn col-span-2 sm:col-span-4 flex items-center justify-between gap-2 min-h-11 px-3 rounded-xl border-2 text-left transition-colors ${
+                theme === 'system' ? 'border-theme' : 'border-s2 hover:border-s1'
               }`}
             >
-              {/* 見本（テーマ自体の色を見せるため、ここだけ実際の色を直接使う） */}
-              <span className="flex h-10 w-full overflow-hidden rounded-lg border border-s2" aria-hidden>
-                {swatch.map((c, i) => <span key={i} className="flex-1" style={{ backgroundColor: c }} />)}
+              <span className="text-sm font-semibold text-main inline-flex items-center gap-1.5">
+                {theme === 'system' && <Check className="w-4 h-4 text-theme" aria-hidden />}自動
               </span>
-              <span className="text-sm font-semibold text-main">{label}</span>
-              <span className="text-xs leading-snug text-sub2">{concept}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setTheme('system')}
-            aria-pressed={theme === 'system'}
-            className={`btn col-span-2 sm:col-span-4 flex items-center justify-between gap-2 min-h-11 px-3 rounded-xl border-2 text-left transition-colors ${
-              theme === 'system' ? 'border-theme' : 'border-s2 hover:border-s1'
-            }`}
-          >
-            <span className="text-sm font-semibold text-main">自動</span>
-            <span className="text-xs text-sub2">端末の設定に合わせてデーゲーム／ナイター</span>
-          </button>
-        </div>
-      </div>
-
-      {/* プロフィール */}
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-5">
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">
-          プロフィール
-        </h2>
-        <div>
-          <label className={labelClass}>名前</label>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 山田 太郎" className={inputClass} />
-        </div>
-        <div>
-          <label className={labelClass}>ポジション</label>
-          <input type="text" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="例: 外野手" className={inputClass} />
-        </div>
-
-        {error && <p className="text-sm text-red-500">{error}</p>}
-        {saved && <p className="text-sm text-green-500 font-medium">保存しました</p>}
-
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium py-2.5 rounded-lg transition-colors text-sm btn"
-        >
-          {saving ? '保存中...' : '保存'}
-        </button>
-      </div>
-
-      {/* B-2: 所属チーム（以前のプロフィール「チーム名」はここに統合） */}
-      {userId && <TeamManager supabase={supabase} userId={userId} />}
-
-      {/* シーズン管理 */}
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-4">
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">
-          シーズン管理
-        </h2>
-        <div>
-          <label className={labelClass}>デフォルトシーズン</label>
-          <select
-            value={defaultSeason}
-            onChange={(e) => setDefaultSeason(parseInt(e.target.value))}
-            className={inputClass}
-          >
-            {availableSeasons.map(y => (
-              <option key={y} value={y}>{y}年</option>
-            ))}
-          </select>
-          <p className="text-xs text-sub2 mt-1">成績ページを開いたときに表示されるシーズン</p>
-        </div>
-        {seasonSaved && <p className="text-sm text-green-500 font-medium">シーズン設定を保存しました</p>}
-        <div className="flex gap-2">
-          <button
-            onClick={() => {
-              localStorage.setItem('baseball_stats_season', String(defaultSeason))
-              setSeasonSaved(true)
-              setTimeout(() => setSeasonSaved(false), 3000)
-            }}
-            className="flex-1 border border-s2 hover:border-theme text-main font-medium py-2 rounded-lg transition-colors text-sm btn"
-          >
-            保存
-          </button>
-          <button
-            onClick={() => {
-              localStorage.setItem('baseball_stats_season', String(currentYear))
-              setDefaultSeason(currentYear)
-              setSeasonSaved(true)
-              setTimeout(() => setSeasonSaved(false), 3000)
-            }}
-            className="flex-1 bg-theme hover:opacity-90 text-on-theme font-medium py-2 rounded-lg transition-colors text-sm btn"
-          >
-            {currentYear}年シーズン開始
-          </button>
-        </div>
-      </div>
-
-      {/* 目標打率 */}
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-4">
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">
-          目標打率
-        </h2>
-        <div>
-          <label className={labelClass}>目標打率（例: .300）</label>
-          <div className="flex gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.001"
-              min="0"
-              max="1"
-              value={targetAvg}
-              onChange={(e) => setTargetAvg(e.target.value)}
-              placeholder="例: 0.300"
-              className={inputClass}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const val = parseFloat(targetAvg)
-                if (!isNaN(val) && val > 0 && val <= 1) {
-                  localStorage.setItem('baseball_target_avg', String(val))
-                  setTargetSaved(true)
-                  setTimeout(() => setTargetSaved(false), 2000)
-                }
-              }}
-              className="shrink-0 bg-theme hover:opacity-90 text-on-theme font-medium px-4 py-2 rounded-lg transition-colors text-sm btn"
-            >
-              設定
+              <span className="text-xs text-sub2">端末の設定に合わせてデーゲーム／ナイター</span>
             </button>
           </div>
-          {targetSaved && <p className="text-xs text-pos-t mt-1 font-medium">✓ 目標打率を設定しました</p>}
-          <p className="text-xs text-sub2 mt-1">ダッシュボードに達成度メーターが表示されます</p>
         </div>
-      </div>
+      </SettingsGroup>
 
-      {/* アカウント */}
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6">
-        <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-4">
-          アカウント
-        </h2>
-        {/* U-2: 下部メニューから移したログアウト。誤タップを防ぐため確認を挟む */}
-        {!confirmLogout ? (
-          <button
-            type="button"
-            onClick={() => setConfirmLogout(true)}
-            className="w-full min-h-11 border border-s2 text-neg-t hover:bg-neg font-medium rounded-xl transition-colors text-sm btn inline-flex items-center justify-center gap-2"
-          >
-            <LogOut className="w-4 h-4" aria-hidden />
-            ログアウト
-          </button>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-main">ログアウトしますか？この端末に保存した画面のデータも消えます。</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmLogout(false)}
-                disabled={loggingOut}
-                className="min-h-11 rounded-xl border border-s2 text-main text-sm font-medium btn"
-              >
-                やめる
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                disabled={loggingOut}
-                className="min-h-11 rounded-xl bg-neg text-neg-t text-sm font-semibold btn"
-              >
-                {loggingOut ? 'ログアウト中...' : 'ログアウトする'}
-              </button>
+      <SettingsGroup title="選手とチーム">
+        <div className={`${card} space-y-4`}>
+          <h3 className={cardTitle}>プロフィール</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="profile-name" className={labelClass}>名前</label>
+              <input id="profile-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 山田 太郎" className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="profile-position" className={labelClass}>ポジション</label>
+              <input id="profile-position" type="text" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="例: 外野手" className={inputClass} />
             </div>
           </div>
-        )}
-      </div>
+          {error && <p className="text-sm text-neg-t">{error}</p>}
+          <div className="flex items-center justify-end gap-3">
+            {saved && savedNote('保存しました')}
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="min-h-11 px-6 bg-theme hover:opacity-90 disabled:opacity-50 text-on-theme font-medium rounded-lg transition-colors text-sm btn"
+            >
+              {saving ? '保存中...' : '保存'}
+            </button>
+          </div>
+        </div>
+
+        {/* B-2: 所属チーム（以前のプロフィール「チーム名」はここに統合） */}
+        {userId && <TeamManager supabase={supabase} userId={userId} />}
+      </SettingsGroup>
+
+      <SettingsGroup title="成績の表示">
+        <div className={`${card} divide-y divide-s2`}>
+          <div className="pb-4">
+            <label htmlFor="default-season" className={labelClass}>最初に表示するシーズン</label>
+            <select
+              id="default-season"
+              value={defaultSeason}
+              onChange={(e) => saveSeason(parseInt(e.target.value))}
+              className={inputClass}
+            >
+              {availableSeasons.map(y => (
+                <option key={y} value={y}>{y}年{y === currentYear ? '（今年）' : ''}</option>
+              ))}
+            </select>
+            {seasonSaved
+              ? savedNote('保存しました')
+              : <p className="text-xs text-sub2 mt-1.5">成績の画面を開いたときに表示されるシーズン。選ぶとすぐ保存されます</p>}
+          </div>
+          <div className="pt-4">
+            <label htmlFor="target-avg" className={labelClass}>目標打率</label>
+            <div className="flex gap-2">
+              <input
+                id="target-avg"
+                type="number"
+                inputMode="decimal"
+                step="0.001"
+                min="0"
+                max="1"
+                value={targetAvg}
+                onChange={(e) => { setTargetAvg(e.target.value); setTargetError(false) }}
+                onKeyDown={(e) => { if (e.key === 'Enter') saveTarget() }}
+                placeholder="例: 0.300"
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={saveTarget}
+                className="shrink-0 min-h-11 bg-theme hover:opacity-90 text-on-theme font-medium px-5 rounded-lg transition-colors text-sm btn"
+              >
+                設定
+              </button>
+            </div>
+            {targetError
+              ? <p className="text-xs text-neg-t mt-1.5">0 より大きく 1 以下の数で入れてください（例: 0.300）</p>
+              : targetSaved
+              ? savedNote('目標打率を設定しました')
+              : <p className="text-xs text-sub2 mt-1.5">ホームの「目標と記録」に達成度が表示されます</p>}
+          </div>
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup title="アカウント">
+        <div className={card}>
+          {/* U-2: 下部メニューから移したログアウト。誤タップを防ぐため確認を挟む */}
+          {!confirmLogout ? (
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              className="w-full min-h-11 border border-s2 text-neg-t hover:bg-neg font-medium rounded-xl transition-colors text-sm btn inline-flex items-center justify-center gap-2"
+            >
+              <LogOut className="w-4 h-4" aria-hidden />
+              ログアウト
+            </button>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-main">ログアウトしますか？この端末に保存した画面のデータも消えます。</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogout(false)}
+                  disabled={loggingOut}
+                  className="min-h-11 rounded-xl border border-s2 text-main text-sm font-medium btn"
+                >
+                  やめる
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="min-h-11 rounded-xl bg-neg text-neg-t text-sm font-semibold btn"
+                >
+                  {loggingOut ? 'ログアウト中...' : 'ログアウトする'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </SettingsGroup>
     </div>
+  )
+}
+
+// U-7b: 設定のグループ見出し（カードの外に小さく置き、項目のまとまりを示す）
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h2 className="px-1 text-xs font-semibold text-sub2">{title}</h2>
+      {children}
+    </section>
   )
 }
