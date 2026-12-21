@@ -7,7 +7,8 @@ import { createClient } from '@/lib/supabase/client'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { CalendarRange, Copy, Download } from 'lucide-react'
+import { Copy, Download } from 'lucide-react'
+import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
@@ -42,7 +43,8 @@ interface GameWithAtBats extends Game {
 
 // U-6a: 7タブを4タブに（打撃・投手・打席ログ・分析）。打撃と分析は中で表示を切り替える
 type Tab = 'batting' | 'pitching' | 'log' | 'analytics'
-type BattingView = 'season' | 'per-game'
+type BattingView = 'season' | 'per-game' | 'yearly'
+type PitchingView = 'season' | 'per-game' | 'yearly'
 type AnalyticsView = 'charts' | 'direction' | 'spray'
 // 以前のタブ名（sessionStorage に残っている値）を新しい場所へ移す
 const LEGACY_TAB: Record<string, { tab: Tab; batting?: BattingView; analytics?: AnalyticsView }> = {
@@ -206,7 +208,12 @@ export default function StatsPage() {
   const [tab, setTab] = useState<Tab>('batting')
   const [battingView, setBattingView] = useState<BattingView>('season')
   const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('charts')
+  const [pitchingView, setPitchingView] = useState<PitchingView>('season')
   const changeBattingView = (v: BattingView) => { setBattingView(v); sessionStorage.setItem('baseball_stats_batting_view', v) }
+  const changePitchingView = (v: PitchingView) => { setPitchingView(v); sessionStorage.setItem('baseball_stats_pitching_view', v) }
+  // U-6b: 年度別（全シーズン分）のデータ。年度別を開いたときだけ読み込む
+  const [yearlyRaw, setYearlyRaw] = useState<{ games: YearlyGame[]; pitching: YearlyPitching[] } | null>(null)
+  const [yearlyLoading, setYearlyLoading] = useState(false)
   const changeAnalyticsView = (v: AnalyticsView) => { setAnalyticsView(v); sessionStorage.setItem('baseball_stats_analytics_view', v) }
   const [tabVisible, setTabVisible] = useState(true)
   const [copiedFlash, setCopiedFlash] = useState(false)
@@ -239,7 +246,18 @@ export default function StatsPage() {
       sessionStorage.setItem('baseball_stats_tab', m.tab)
     }
     const bv = sessionStorage.getItem('baseball_stats_batting_view')
-    if (bv === 'season' || bv === 'per-game') setBattingView(bv)
+    if (bv === 'season' || bv === 'per-game' || bv === 'yearly') setBattingView(bv)
+    const pv = sessionStorage.getItem('baseball_stats_pitching_view')
+    if (pv === 'season' || pv === 'per-game' || pv === 'yearly') setPitchingView(pv)
+    // U-6b: 旧 /stats/yearly からの転送（/stats?view=yearly）。打撃タブの年度別を開く
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('view') === 'yearly') {
+      setTab('batting')
+      setBattingView('yearly')
+      sessionStorage.setItem('baseball_stats_tab', 'batting')
+      sessionStorage.setItem('baseball_stats_batting_view', 'yearly')
+      window.history.replaceState(null, '', window.location.pathname)
+    }
     const av = sessionStorage.getItem('baseball_stats_analytics_view')
     if (av === 'charts' || av === 'direction' || av === 'spray') setAnalyticsView(av)
     // 通算選択も復元する
@@ -482,6 +500,32 @@ export default function StatsPage() {
       .filter(r => r.games > 0)
   }, [teamFilter, teams, games])
 
+  // U-6b: 年度別を開いたら全シーズン分を1度だけ読み込む（旧 /stats/yearly と同じ取り方）
+  const needYearly = (tab === 'batting' && battingView === 'yearly') || (tab === 'pitching' && pitchingView === 'yearly')
+  useEffect(() => {
+    if (!needYearly || yearlyRaw || yearlyLoading) return
+    setYearlyLoading(true)
+    Promise.all([
+      supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: true }),
+      supabase.from('pitching_stats').select('*, games!inner(season, team_id)'),
+    ]).then(([{ data }, { data: ps }]) => {
+      setYearlyRaw({ games: (data ?? []) as YearlyGame[], pitching: (ps ?? []) as YearlyPitching[] })
+      setYearlyLoading(false)
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needYearly])
+  const yearlyData = useMemo(() => {
+    if (!yearlyRaw) return null
+    const gs = filterByTeam(yearlyRaw.games, teamFilter)
+    const ps = yearlyRaw.pitching.filter(p => teamFilter === ALL_TEAMS || p.games?.team_id === teamFilter)
+    return buildYearly(gs, ps)
+  }, [yearlyRaw, teamFilter])
+  const pickSeasonFromYearly = (y: number) => {
+    handleSeasonChange(y)
+    changeBattingView('season')
+    window.scrollTo({ top: 0 })
+  }
+
   // U-6a: CSV 出力とコピーは見出しの「…」メニューへ（表示中のタブの分だけ出す）
   const exportBattingCsv = () => {
                           const headers = ['日付', 'チーム', '対戦相手', '打順', '結果', 'RBI', '方向', '最終カウント']
@@ -572,7 +616,6 @@ export default function StatsPage() {
       { label: '投手成績を CSV で保存', onSelect: exportPitchingCsv, icon: Download },
       { label: '投手成績をコピー', onSelect: copyPitchingSummary, icon: Copy },
     ] : []),
-    { label: '年度別成績', href: '/stats/yearly', icon: CalendarRange },
   ]
 
   return (
@@ -748,7 +791,16 @@ export default function StatsPage() {
           size="sm"
           value={battingView}
           onChange={changeBattingView}
-          options={[{ value: 'season', label: 'シーズン累計' }, { value: 'per-game', label: '試合別' }]}
+          options={[{ value: 'season', label: 'シーズン累計' }, { value: 'per-game', label: '試合別' }, { value: 'yearly', label: '年度別' }]}
+        />
+      )}
+      {!loading && tab === 'pitching' && (
+        <SegmentedControl
+          ariaLabel="投手成績の表示"
+          size="sm"
+          value={pitchingView}
+          onChange={changePitchingView}
+          options={[{ value: 'season', label: 'シーズン累計' }, { value: 'per-game', label: '試合別' }, { value: 'yearly', label: '年度別' }]}
         />
       )}
       {!loading && tab === 'analytics' && (
@@ -1065,7 +1117,7 @@ export default function StatsPage() {
           )}
 
           {/* タブ4: 投手成績 */}
-          {tab === 'pitching' && (
+          {tab === 'pitching' && pitchingView !== 'yearly' && (
             <div className="space-y-4">
               {pitchingStats.length === 0 ? (
                 <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">
@@ -1073,6 +1125,7 @@ export default function StatsPage() {
                 </div>
               ) : (
                 <>
+                  {pitchingView === 'season' && (
                   <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
                     <div className="px-5 py-4 border-b border-s2">
                       {/* H8-4: 「シーズン投手成績」→「投手成績」（通算切替対応） */}
@@ -1122,7 +1175,8 @@ export default function StatsPage() {
                       )}
                     </div>
                   </div>
-
+                  )}
+                  {pitchingView === 'per-game' && (
                   <div className="bg-lv1 rounded-xl shadow-sm border border-s2 overflow-hidden">
                     <div className="px-5 py-3 border-b border-s2">
                       <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide">試合別投手成績</h2>
@@ -1176,6 +1230,7 @@ export default function StatsPage() {
                       </table>
                     </div>
                   </div>
+                  )}
                 </>
               )}
             </div>
@@ -1200,6 +1255,21 @@ export default function StatsPage() {
               </div>
             ) : (
               <SprayChart games={games} />
+            )
+          )}
+
+          {/* U-6b: 年度別（打撃・投手）。季節の選択に関係なく全シーズンを並べる。チームの選択は効く */}
+          {needYearly && (
+            !yearlyData ? (
+              <div className="bg-lv1 rounded-xl border border-s2 p-12 text-center text-sub2 text-sm animate-pulse">年度別の成績を読み込んでいます…</div>
+            ) : tab === 'batting' ? (
+              <>
+                <YearlyBattingTable data={yearlyData} onPickSeason={pickSeasonFromYearly} />
+                <YearlyTeamRecord data={yearlyData} />
+                <p className="text-xs text-sub2">年度を押すと、その年のシーズン累計を表示します。年度別はシーズンの選択や絞り込みに関係なく、全シーズンを並べます。</p>
+              </>
+            ) : (
+              <YearlyPitchingTable data={yearlyData} />
             )
           )}
 
