@@ -404,6 +404,9 @@ export default function GameDetailPage() {
                           盗塁{sbVal > 1 ? sbVal : ''}
                         </span>
                       )}
+                      {ab.is_caught_stealing && (
+                        <span className="text-xs bg-neg text-neg-t px-1.5 py-0.5 rounded">盗塁死</span>
+                      )}
                     </div>
                   </div>
                 )
