@@ -1,14 +1,26 @@
 'use client'
 
 // 打席入力の状態と保存処理（U-9a: page.tsx から分離）
-// 画面の部品（_AtBatForm / _AtBatList）は、ここが返す値と関数だけを使う
+// 画面の部品は、ここが返す値と関数だけを使う
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { AtBat, Direction, FieldingPosition, Game, ResultType } from '@/lib/supabase/types'
 import { getLocalUserId, newId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
-import { SHOW_OUTFIELD_DIRECTION, SHOW_INFIELD_POSITION } from './_constants'
+import { RULES, isDirectionAllowed } from './_constants'
+
+// 打順と守備位置。前の打席 → 同じチームの前の試合 → 端末に残した打順 の順で引き継ぐ
+export type Lineup = { order: number; position: FieldingPosition | null }
+
+function storedOrder(): number {
+  try {
+    const n = parseInt(localStorage.getItem('baseball_preferred_order') ?? '', 10)
+    return n >= 1 && n <= 12 ? n : 1
+  } catch {
+    return 1
+  }
+}
 
 const nextAtBatNumber = (list: AtBat[]) => Math.max(0, ...list.map(ab => ab.at_bat_number)) + 1
 const sortAtBats = (list: AtBat[]) => [...list].sort((a, b) => a.at_bat_number - b.at_bat_number)
@@ -24,14 +36,36 @@ type AtBatDraft = {
   rbiCount: number
   isRun: boolean
   stolenBaseCount: number
+  caughtStealing?: boolean
+  touched?: boolean
   countBalls: number | null
   countStrikes: number | null
+}
+
+// 同じチームの、ひとつ前に打席を記録した試合の打順・守備。3秒で取れなければ諦めて画面を出す
+async function fetchPreviousLineup(supabase: ReturnType<typeof createClient>, game: Game): Promise<Lineup | null> {
+  try {
+    let q = supabase
+      .from('games')
+      .select('id, at_bats!inner(batting_order, fielding_position, at_bat_number)')
+      .lte('game_date', game.game_date)
+      .neq('id', game.id)
+    if (game.team_id) q = q.eq('team_id', game.team_id)
+    const res = await Promise.race([
+      q.order('game_date', { ascending: false }).limit(1),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 3000)),
+    ])
+    const rows = (res?.data?.[0]?.at_bats ?? []) as Pick<AtBat, 'batting_order' | 'fielding_position' | 'at_bat_number'>[]
+    const last = [...rows].sort((a, b) => b.at_bat_number - a.at_bat_number)[0]
+    return last ? { order: last.batting_order, position: last.fielding_position as FieldingPosition | null } : null
+  } catch {
+    return null
+  }
 }
 
 export function useAtBatEntry(gameId: string) {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
-  const formRef = useRef<HTMLDivElement>(null)
 
   const [game, setGame] = useState<Game | null>(null)
   const [atBats, setAtBats] = useState<AtBat[]>([])
@@ -39,14 +73,12 @@ export function useAtBatEntry(gameId: string) {
   const [prevGame, setPrevGame] = useState<NavGame | null>(null)
   const [nextGame, setNextGame] = useState<NavGame | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
   // N-3: カウント記録（任意）
   const [countBalls, setCountBalls] = useState<number | null>(null)
   const [countStrikes, setCountStrikes] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [movingId, setMovingId] = useState<string | null>(null)
-  const [submitError, setSubmitError] = useState('')
   // U-8: 保存の失敗・下書き・削除の取り消し
   const [loadFailed, setLoadFailed] = useState(false)
   const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
@@ -63,19 +95,23 @@ export function useAtBatEntry(gameId: string) {
   const [editingAtBatId, setEditingAtBatId] = useState<string | null>(null)
 
   // フォーム状態
-  const [battingOrder, setBattingOrder] = useState<number | null>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('baseball_preferred_order')
-      return saved ? parseInt(saved, 10) : 1
-    }
-    return 1
-  })
+  const [battingOrder, setBattingOrder] = useState(1)
   const [resultType, setResultType] = useState<ResultType | null>(null)
   const [direction, setDirection] = useState<Direction | null>(null)
   const [fieldingPosition, setFieldingPosition] = useState<FieldingPosition | null>(null)
   const [rbiCount, setRbiCount] = useState<number>(0)
   const [isRun, setIsRun] = useState(false)
   const [stolenBaseCount, setStolenBaseCount] = useState<number>(0)
+  const [caughtStealing, setCaughtStealing] = useState(false)
+  // 新しい打席に使う打順・守備。編集中に別の値を出していても、終わったらここへ戻す
+  const lineupRef = useRef<Lineup>({ order: 1, position: null })
+  // 打点・得点を本人が触ったか。触るまでは、結果に合わせた値（本塁打なら打点1・得点あり）を入れておく
+  const [touched, setTouched] = useState(false)
+
+  const applyLineup = useCallback((l: Lineup) => {
+    setBattingOrder(l.order)
+    setFieldingPosition(l.position)
+  }, [])
 
   const fetchData = useCallback(async () => {
     try {
@@ -85,14 +121,21 @@ export function useAtBatEntry(gameId: string) {
       ]))
       const who = await getLocalUserId(supabase)
       userIdRef.current = who.userId
+      const list = (atBatsData ?? []) as AtBat[]
+      const last = list[list.length - 1]
+      const lineup: Lineup = last
+        ? { order: last.batting_order, position: last.fielding_position as FieldingPosition | null }
+        : (gameData && await fetchPreviousLineup(supabase, gameData as Game)) || { order: storedOrder(), position: null }
+      lineupRef.current = lineup
+      applyLineup(lineup)
       setGame(gameData)
-      setAtBats(atBatsData ?? [])
+      setAtBats(list)
       setLoadFailed(false)
     } catch {
       setLoadFailed(true)
     }
     setLoading(false)
-  }, [gameId, supabase])
+  }, [gameId, supabase, applyLineup])
 
   useEffect(() => {
     fetchData()
@@ -120,18 +163,7 @@ export function useAtBatEntry(gameId: string) {
     fetchNavGames()
   }, [game?.game_date, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 同一試合内で最後の打席のポジションを引き継ぐ（新規入力モード時のみ）
-  useEffect(() => {
-    if (atBats.length > 0 && !editingAtBatId) {
-      const lastAb = atBats[atBats.length - 1]
-      if (lastAb.fielding_position) {
-        setFieldingPosition(lastAb.fielding_position as FieldingPosition)
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atBats])
-
-  // U-8: 最初の読み込みが終わったら、下書きを戻す（上の守備位置の引き継ぎより後に実行される）
+  // U-8: 最初の読み込みが終わったら、下書きを戻す
   useEffect(() => {
     if (loading || loadFailed || draftReady) return
     const d = userIdRef.current ? loadDraft<AtBatDraft>(draftKey, userIdRef.current) : null
@@ -142,13 +174,16 @@ export function useAtBatEntry(gameId: string) {
     if (d && !alreadySaved && !targetGone) {
       newAtBatId.current = d.id
       setEditingAtBatId(d.editingId)
-      setBattingOrder(d.battingOrder)
+      setBattingOrder(d.battingOrder ?? 1)
       setResultType(d.resultType)
       setDirection(d.direction)
       setFieldingPosition(d.fieldingPosition)
       setRbiCount(d.rbiCount)
       setIsRun(d.isRun)
       setStolenBaseCount(d.stolenBaseCount)
+      // 以前の版の下書きには盗塁死がないので、編集中の打席の値を使う
+      setCaughtStealing(d.caughtStealing ?? atBats.find(ab => ab.id === d.editingId)?.is_caught_stealing ?? false)
+      setTouched(d.touched ?? true)
       setCountBalls(d.countBalls)
       setCountStrikes(d.countStrikes)
       setDraftRestored(true)
@@ -168,10 +203,10 @@ export function useAtBatEntry(gameId: string) {
     newAtBatId.current ??= newId()
     saveDraft<AtBatDraft>(draftKey, userIdRef.current, {
       id: newAtBatId.current, editingId: editingAtBatId, battingOrder, resultType, direction,
-      fieldingPosition, rbiCount, isRun, stolenBaseCount, countBalls, countStrikes,
+      fieldingPosition, rbiCount, isRun, stolenBaseCount, caughtStealing, touched, countBalls, countStrikes,
     })
   }, [draftReady, draftKey, editingAtBatId, battingOrder, resultType, direction,
-      fieldingPosition, rbiCount, isRun, stolenBaseCount, countBalls, countStrikes])
+      fieldingPosition, rbiCount, isRun, stolenBaseCount, caughtStealing, touched, countBalls, countStrikes])
 
   // U-8: 「取り消す」は5秒で消す
   useEffect(() => {
@@ -182,19 +217,14 @@ export function useAtBatEntry(gameId: string) {
 
   const resetForm = () => {
     setEditingAtBatId(null)
-    setBattingOrder(() => {
-      if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem('baseball_preferred_order')
-        return saved ? parseInt(saved, 10) : 1
-      }
-      return 1
-    })
+    applyLineup(lineupRef.current)
     setResultType(null)
     setDirection(null)
-    setFieldingPosition(null)
     setRbiCount(0)
     setIsRun(false)
     setStolenBaseCount(0)
+    setCaughtStealing(false)
+    setTouched(false)
     setCountBalls(null)
     setCountStrikes(null)
     clearSaveState()
@@ -209,29 +239,30 @@ export function useAtBatEntry(gameId: string) {
   const clearSaveState = () => {
     newAtBatId.current = null
     setSaveFailure(null)
-    setSubmitError('')
     setDraftRestored(false)
   }
 
-  const resetFormKeepOrder = () => {
-    setEditingAtBatId(null)
-    setResultType(null)
-    setDirection(null)
-    // fieldingPosition はリセットしない（同試合内で前打席のポジションを引き継ぐ）
-    setRbiCount(0)
-    setIsRun(false)
-    setStolenBaseCount(0)
-    setCountBalls(null)
-    setCountStrikes(null)
-    clearSaveState()
+  // 打順・守備の変更。編集中はその打席だけ、それ以外は次の打席からずっと使う
+  const changeLineup = (l: Lineup) => {
+    applyLineup(l)
+    if (editingAtBatId) return
+    lineupRef.current = l
+    try { localStorage.setItem('baseball_preferred_order', String(l.order)) } catch {}
   }
 
   const handleResultTypeChange = (rt: ResultType) => {
     setResultType(rt)
-    setDirection(null)
+    // 新しい結果でも選べる方向は残す
+    if (direction && !isDirectionAllowed(rt, direction)) setDirection(null)
+    if (!touched) {
+      setRbiCount(RULES[rt].rbi ?? 0)
+      setIsRun(RULES[rt].run ?? false)
+    }
   }
+  const changeRbi = (n: number) => { setTouched(true); setRbiCount(n) }
+  const changeRun = (v: boolean) => { setTouched(true); setIsRun(v) }
 
-  // 編集開始：フォームに既存データをセットしてスクロール
+  // 編集開始：記録済みの値をそのまま出す（結果に合わせた値で上書きしない）
   const handleEditAtBat = (ab: AtBat) => {
     setEditingAtBatId(ab.id)
     setBattingOrder(ab.batting_order)
@@ -241,24 +272,18 @@ export function useAtBatEntry(gameId: string) {
     setRbiCount(ab.rbi_count ?? (ab.is_rbi ? 1 : 0))
     setIsRun(ab.is_run)
     setStolenBaseCount(ab.stolen_base_count ?? (ab.is_stolen_base ? 1 : 0))
+    setCaughtStealing(ab.is_caught_stealing)
+    setTouched(true)
     setCountBalls(ab.count_balls ?? null)
     setCountStrikes(ab.count_strikes ?? null)
     clearSaveState()
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    window.scrollTo({ top: 0 })
   }
 
   const handleSubmit = async () => {
-    if (!battingOrder) {
-      setSubmitError('打順を選択してください')
-      return
-    }
-    if (!resultType) {
-      setSubmitError('結果を選択してください')
-      return
-    }
+    if (!resultType) return
     if (busyRef.current) return
     busyRef.current = true
-    setSubmitError('')
     setSaveFailure(null)
     setSubmitting(true)
 
@@ -269,14 +294,7 @@ export function useAtBatEntry(gameId: string) {
       : resultType === 'hr' ? 'hr'
       : null
 
-    const saveDirection = SHOW_OUTFIELD_DIRECTION.includes(resultType) ||
-                          SHOW_INFIELD_POSITION.includes(resultType) ||
-                          resultType === 'error' ||
-                          resultType === 'fc' ||
-                          resultType === 'liner_out' ||
-                          resultType === 'outfield_groundout' ||
-                          resultType === 'foul_flyout'
-    const directionValue = saveDirection ? direction : null
+    const directionValue = RULES[resultType].directions.length > 0 ? direction : null
 
     const values = {
       batting_order: battingOrder,
@@ -289,6 +307,7 @@ export function useAtBatEntry(gameId: string) {
       is_run: isRun,
       is_stolen_base: stolenBaseCount > 0,
       stolen_base_count: stolenBaseCount,
+      is_caught_stealing: caughtStealing,
       is_error: resultType === 'error',
       count_balls: countBalls,
       count_strikes: countStrikes,
@@ -307,7 +326,6 @@ export function useAtBatEntry(gameId: string) {
             // 途中の打席を消した後でも重複しないよう、件数ではなく最大の番号から決める
             at_bat_number: nextAtBatNumber(atBats),
             ...values,
-            is_caught_stealing: false,
             input_method: 'manual',
           })
       const r = await q.select().abortSignal(signal).single()
@@ -327,12 +345,11 @@ export function useAtBatEntry(gameId: string) {
     }
 
     clearDraft(draftKey)
-    resetFormKeepOrder()
+    resetForm()
     setSubmitting(false)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+    window.scrollTo({ top: 0 })
     setSavedFlash(true)
-    setTimeout(() => setSavedFlash(false), 800)
+    setTimeout(() => setSavedFlash(false), 1200)
   }
 
   const handleDeleteAtBat = async (target: AtBat) => {
@@ -387,13 +404,17 @@ export function useAtBatEntry(gameId: string) {
   }
 
   return {
-    formRef, game, atBats, loading, setLoading, prevGame, nextGame, submitting, saved, savedFlash,
-    countBalls, setCountBalls, countStrikes, setCountStrikes, deletingId, movingId, submitError,
-    loadFailed, saveFailure, listFailure, draftRestored, undoAtBat, editingAtBatId,
-    battingOrder, setBattingOrder, resultType, setResultType, direction, setDirection,
-    fieldingPosition, setFieldingPosition, rbiCount, setRbiCount, isRun, setIsRun, stolenBaseCount,
-    setStolenBaseCount, fetchData, resetForm, handleResultTypeChange, handleEditAtBat, handleSubmit,
-    handleDeleteAtBat, handleUndoDelete, handleMove, discardDraft,
+    game, atBats, loading, setLoading, loadFailed, fetchData, prevGame, nextGame,
+    // 入力中の打席
+    editingAtBatId, battingOrder, fieldingPosition, changeLineup,
+    resultType, handleResultTypeChange, direction, setDirection,
+    rbiCount, changeRbi, isRun, changeRun, stolenBaseCount, setStolenBaseCount,
+    caughtStealing, setCaughtStealing, countBalls, setCountBalls, countStrikes, setCountStrikes,
+    // 保存
+    submitting, savedFlash, saveFailure, handleSubmit, resetForm, draftRestored, discardDraft,
+    // 記録済みの打席
+    handleEditAtBat, handleDeleteAtBat, handleUndoDelete, handleMove,
+    deletingId, movingId, listFailure, undoAtBat,
   }
 }
 

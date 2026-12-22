@@ -17,6 +17,9 @@ const NAV_LINKS: { href: string; label: string; icon: LucideIcon }[] = [
 export default function Nav() {
   const pathname = usePathname() ?? ''
 
+  // U-9b: 打席の入力中は下部メニューを隠して、入力欄と記録ボタンに場所を使う（「完了」で試合に戻ると出る）
+  const entering = /\/games\/[^/]+\/at-bats$/.test(pathname)
+
   const isActive = (path: string) =>
     pathname === path || (path !== '/dashboard' && pathname.startsWith(path))
 
@@ -25,7 +28,7 @@ export default function Nav() {
       {/* スマホ: 下部固定メニュー（4列均等）
           R-7: PWA standalone で iOS の safe-area-inset を尊重。左右は最低 4px のバッファ */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-lv1 border-t border-s2 grid grid-cols-4"
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-lv1 border-t border-s2 grid-cols-4 ${entering ? 'hidden' : 'grid'}`}
         aria-label="メインメニュー"
         style={{
           paddingLeft: 'max(env(safe-area-inset-left), 0.25rem)',
