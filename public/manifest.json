@@ -1,16 +1,38 @@
 {
-  "name": "草野球記録アプリ",
-  "short_name": "野球記録",
-  "description": "草野球の打撃成績を記録・管理するアプリ",
+  "id": "/dashboard",
+  "name": "草野球記録",
+  "short_name": "草野球記録",
+  "description": "草野球の打撃・投手成績を記録するアプリ",
+  "lang": "ja",
   "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#F2F4F7",
+  "theme_color": "#F2F4F7",
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "any",
-      "type": "image/x-icon"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

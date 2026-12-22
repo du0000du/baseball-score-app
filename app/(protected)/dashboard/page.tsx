@@ -9,6 +9,7 @@ import type { AtBat, Game, User, PitchingStat, BattingStats } from '@/lib/supaba
 import DashboardSeasonSelector from '@/app/(protected)/_components/DashboardSeasonSelector'
 import DashboardTargetMeter from '@/app/(protected)/_components/DashboardTargetMeter'
 import DashboardMilestoneToast from '@/app/(protected)/_components/DashboardMilestoneToast'
+import WelcomeGuide from '@/app/(protected)/_components/WelcomeGuide'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import StatCard from '@/app/(protected)/_components/ui/StatCard'
 import { BADGES } from '@/lib/badges'
@@ -81,7 +82,7 @@ function ScoreDisplay({ game }: { game: Game }) {
   )
 }
 
-interface GameWithAtBats extends Game { at_bats: AtBat[] }
+interface GameWithAtBats extends Game { at_bats: AtBat[]; pitching_stats?: { id: string }[] }
 
 export default async function DashboardPage(props: { searchParams: Promise<{ year?: string; team?: string }> }) {
   const searchParams = await props.searchParams
@@ -95,9 +96,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
   //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
   // B-4: 投手成績はチームで絞るため games.team_id も取得し、絞り込みはメモリ上で行う
-  const [{ data: profile, error: profileError }, { data: careerGamesData }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: careerGamesData, error: careerGamesError }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
-    supabase.from('games').select('*, at_bats(*)').eq('user_id', user!.id).order('game_date', { ascending: true }),
+    supabase.from('games').select('*, at_bats(*), pitching_stats(id)').eq('user_id', user!.id).order('game_date', { ascending: true }),
     supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
     supabase.from('teams').select('id, name, is_default, status').eq('user_id', user!.id)
       .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
@@ -118,6 +119,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // B-4: チームを選んでいるときは、そのチームの試合だけで全ての集計を行う
   const allCareerGames = (careerGamesData ?? []) as GameWithAtBats[]
   const careerGames = filterByTeam(allCareerGames, teamFilter)
+  // U-12: 打席も投手成績も「出場なし」も1件もなければ、はじめての人とみなす。③で開くのは一番新しい試合
+  const showWelcome = !careerGamesError && allCareerGames.every(g => g.at_bats.length === 0 && !g.pitching_stats?.length && !g.did_not_play)
+  const firstGame = allCareerGames[allCareerGames.length - 1] ?? null
   // 表示中シーズンの試合は降順（新しい順）— 従来のクエリ順序を再現
   const typedGames = careerGames
     .filter(g => g.season === displayYear)
@@ -234,22 +238,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const goalsCount = nextMilestones.length + recommendations.length + (hasPersonalBests ? 2 : 0)
   const hasPastSeason = seasonAggs.some(s => s.season !== displayYear)
 
-  return (
-    <div className="space-y-4">
-      {/* L7-4: マイルストーン初回達成トースト */}
-      <DashboardMilestoneToast earnedIds={earnedIds} badgeLabels={BADGE_LABELS} />
-
-      {/* ① 見出し：シーズンとチームを選ぶ（U-4: 選択欄そのものを見出しにして1行に収める） */}
-      <h1 className="sr-only">ホーム（{displayYear}年{selectedTeamName ? `・${selectedTeamName}` : ''}）</h1>
-      <div className="flex items-center gap-2 min-h-11">
-        <DashboardSeasonSelector compact currentYear={currentYear} selectedYear={displayYear} />
-        {/* B-4: チーム切り替え（チームが2つ以上のときだけ表示） */}
-        <TeamSwitcher compact teams={teams} selected={teamFilter} />
-        {!multiTeam && typedProfile?.team_name && (
-          <span className="text-sm text-sub1 truncate">{typedProfile.team_name}</span>
-        )}
-      </div>
-
+  // 未入力のお知らせと、試合がない年の表示
+  const notices = (
+    <>
       {/* P-3: 打席未入力の試合 */}
       {unrecordedCount > 0 && (
         <Link href={`/games?record=unrecorded&period=${displayYear}`} className="flex items-center gap-2 min-h-11 px-4 rounded-xl bg-neu text-neu-t text-sm font-medium">
@@ -268,6 +259,36 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
           </div>
         </div>
       )}
+    </>
+  )
+
+  return (
+    <div className="space-y-4">
+      {/* L7-4: マイルストーン初回達成トースト */}
+      <DashboardMilestoneToast earnedIds={earnedIds} badgeLabels={BADGE_LABELS} />
+
+      {/* ① 見出し：シーズンとチームを選ぶ（U-4: 選択欄そのものを見出しにして1行に収める） */}
+      <h1 className="sr-only">ホーム（{displayYear}年{selectedTeamName ? `・${selectedTeamName}` : ''}）</h1>
+      <div className="flex items-center gap-2 min-h-11">
+        <DashboardSeasonSelector compact currentYear={currentYear} selectedYear={displayYear} />
+        {/* B-4: チーム切り替え（チームが2つ以上のときだけ表示） */}
+        <TeamSwitcher compact teams={teams} selected={teamFilter} />
+        {!multiTeam && typedProfile?.team_name && (
+          <span className="text-sm text-sub1 truncate">{typedProfile.team_name}</span>
+        )}
+      </div>
+
+      {/* U-12: はじめての人への案内（成績が1件もない人だけ。チームやシーズンの選択には左右されない）。閉じた人にはいつものお知らせを出す */}
+      {showWelcome ? (
+        <WelcomeGuide
+          userId={user!.id}
+          initialName={typedProfile?.name ?? user!.displayName ?? ''}
+          hasTeam={teams.length > 0}
+          game={firstGame ? { id: firstGame.id, opponent: firstGame.opponent } : null}
+        >
+          {notices}
+        </WelcomeGuide>
+      ) : notices}
 
       <div className="lg:grid lg:grid-cols-3 lg:gap-6 space-y-4 lg:space-y-0">
         {/* 左カラム */}
@@ -326,7 +347,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
           )}
 
           {/* ⑤ 目標と記録（折りたたみ）：次のマイルストーン・狙える記録・目標打率・ベスト比較・通算ベスト */}
-          {goalsCount > 0 && (
+          {goalsCount > 0 && !showWelcome && (
             <SectionCard title="目標と記録" aside={`${goalsCount}件`} collapsible defaultOpen={false} storageKey="home-goals">
               <div className="space-y-5">
                 {/* T-1: 次のマイルストーン */}

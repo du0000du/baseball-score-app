@@ -1,6 +1,9 @@
 'use client'
 
 import { useState, useEffect, Suspense } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { ChevronRight, Lock, TriangleAlert } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
@@ -15,17 +18,27 @@ function GoogleSvg() {
   )
 }
 
+// LINE などのアプリの中で開いた画面では、Google がログインを断る。Safari / Chrome で開くよう案内する
+function useInAppBrowser(): 'line' | 'other' | null {
+  const [kind, setKind] = useState<'line' | 'other' | null>(null)
+  useEffect(() => {
+    const ua = navigator.userAgent
+    if (/\bLine\//i.test(ua)) setKind('line')
+    else if (/FBAN|FBAV|Instagram/.test(ua)) setKind('other')
+  }, [])
+  return kind
+}
+
 function LoginForm() {
   const [loading, setLoading] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
   const searchParams = useSearchParams()
   const supabase = createClient()
+  const inApp = useInAppBrowser()
 
   useEffect(() => {
     const error = searchParams.get('error')
-    if (error) {
-      setAuthError(decodeURIComponent(error))
-    }
+    if (error) setAuthError(error)
   }, [searchParams])
 
   const handleGoogleLogin = async () => {
@@ -45,42 +58,63 @@ function LoginForm() {
   }
 
   return (
-    <div className="bg-lv1 rounded-2xl shadow-2xl p-8 w-full max-w-sm">
-      <h2 className="text-xl font-semibold text-main mb-2 text-center">ログイン</h2>
-      <p className="text-sub2 text-sm text-center mb-6">
-        Googleアカウントでサインイン
-      </p>
-
-      {authError && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm text-center">
-          ログインに失敗しました。もう一度お試しください。
-          <div className="text-xs text-red-400 mt-1 break-all">{authError}</div>
+    <div className="space-y-3">
+      {inApp && (
+        <div role="alert" className="rounded-xl bg-neu text-neu-t p-3 text-sm">
+          <p className="flex items-start gap-2">
+            <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />
+            <span>この画面のままでは、Google のログインが止められることがあります。{inApp === 'line' ? '' : 'メニューから Safari か Chrome で開いてください。'}</span>
+          </p>
+          {inApp === 'line' && (
+            <a href="/login?openExternalBrowser=1" className="btn mt-2 min-h-11 flex items-center justify-center rounded-lg border border-neu-t/40 font-semibold">
+              Safari・Chrome で開く
+            </a>
+          )}
         </div>
       )}
-
+      {authError && (
+        <div role="alert" className="rounded-xl bg-neg text-neg-t p-3 text-sm">
+          ログインできませんでした。もう一度お試しください。
+          <div className="text-xs mt-1 break-all opacity-80">{authError}</div>
+        </div>
+      )}
       <button
+        type="button"
         onClick={handleGoogleLogin}
         disabled={loading}
-        className="w-full flex items-center justify-center gap-3 bg-white border-2 border-s2 hover:border-theme hover:bg-lv2 text-main font-medium py-3 px-6 rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="btn w-full min-h-12 flex items-center justify-center gap-3 rounded-xl border border-s1 bg-lv1 text-main text-base font-semibold disabled:opacity-50"
       >
         <GoogleSvg />
-        {loading ? 'リダイレクト中...' : 'Googleでログイン'}
+        {loading ? 'Google へ移動中...' : 'Google でログイン'}
       </button>
+      <p className="text-xs text-sub2 text-center">はじめての方も、このボタンから始められます</p>
     </div>
   )
 }
 
+// U-12: アプリの中と同じ配色にそろえ、記録がだれに見えるかを書く
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-theme flex flex-col items-center justify-center px-4">
-      <div className="text-center mb-10">
-        <div className="text-8xl mb-6">⚾</div>
-        <h1 className="text-4xl font-bold text-on-theme mb-3">草野球記録</h1>
-        <p className="text-on-theme opacity-70 text-sm">あなたの打席を記録しよう</p>
+    <main className="min-h-screen bg-lv2 flex flex-col items-center justify-center px-6 py-10">
+      <div className="w-full max-w-sm space-y-8">
+        <div className="text-center">
+          <Image src="/icons/icon-192.png" alt="" width={88} height={88} unoptimized priority className="mx-auto rounded-3xl shadow-sm" />
+          <h1 className="mt-5 text-3xl font-bold text-main">草野球記録</h1>
+          <p className="mt-2 text-sm text-sub1">打席を記録すると、打率や OPS が自動で出ます</p>
+        </div>
+        <Suspense fallback={<div className="h-12" />}>
+          <LoginForm />
+        </Suspense>
+        <div className="rounded-xl border border-s2 bg-lv1 px-4 pt-3">
+          <p className="flex items-start gap-2 text-sm text-main">
+            <Lock className="w-4 h-4 mt-0.5 shrink-0 text-sub1" aria-hidden />
+            <span>記録は、ほかの利用者には見えません。Google のパスワードがこのアプリに渡ることもありません。</span>
+          </p>
+          <Link href="/privacy" className="mt-1 min-h-11 flex items-center justify-end gap-1 text-sm font-medium text-theme">
+            データの扱い<ChevronRight className="w-4 h-4" aria-hidden />
+          </Link>
+        </div>
       </div>
-      <Suspense fallback={<div className="animate-pulse text-on-theme text-sm">読み込み中...</div>}>
-        <LoginForm />
-      </Suspense>
-    </div>
+    </main>
   )
 }
