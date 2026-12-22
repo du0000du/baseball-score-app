@@ -2,13 +2,16 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
 import { safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { gameStatus, type GameStatus } from '@/lib/game-status'
+import { fetchGameIndex, fetchGameRows, type GameIndexRow } from './_gameIndex'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, resolveTeamFilter } from '@/lib/team-filter'
-import { type AtBat, type GameWithAtBats, type PitchingStat } from '@/lib/supabase/types'
+import { type GameWithAtBats, type PitchingStat } from '@/lib/supabase/types'
 import GamesCalendar from './_components/GamesCalendar'
 import GamesTableView from './_components/GamesTableView'
 import GamesListCard from './_components/GamesListCard'
@@ -46,6 +49,7 @@ function SkeletonRow() {
 
 type ResultFilter = 'all' | 'win' | 'loss' | 'draw'
 type ViewMode = 'list' | 'calendar' | 'table'
+type RecordFilter = 'all' | GameStatus
 
 const PAGE_SIZE = 50
 
@@ -65,13 +69,16 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 }
 
 export default function GamesPage() {
-  const [games, setGames] = useState<GameWithPitching[]>([])
+  // U-10: 検索・絞り込みは全試合の軽い一覧（games）で行い、打席などの中身（rows）は表示する分だけ取りにいく
+  const [games, setGames] = useState<GameIndexRow[]>([])
+  const [rows, setRows] = useState<Map<string, GameWithPitching>>(new Map())
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [rowsFailed, setRowsFailed] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
-  const [deleteFailure, setDeleteFailure] = useState<{ id: string; reason: SaveFailure } | null>(null)
+  const [failure, setFailure] = useState<{ reason: SaveFailure; action: string; retry: () => void } | null>(null)
   const [searchText, setSearchText] = useState('')
   const [resultFilter, setResultFilter] = useState<ResultFilter>(
     () => (typeof window !== 'undefined' ? (sessionStorage.getItem('games_result') as ResultFilter) ?? 'all' : 'all')
@@ -81,6 +88,9 @@ export default function GamesPage() {
   )
   const [periodFilter, setPeriodFilter] = useState<string>(
     () => (typeof window !== 'undefined' ? sessionStorage.getItem('games_period') ?? 'all' : 'all')
+  )
+  const [recordFilter, setRecordFilter] = useState<RecordFilter>(
+    () => (typeof window !== 'undefined' ? (sessionStorage.getItem('games_record') as RecordFilter) ?? 'all' : 'all')
   )
   // S-4b: viewMode を sessionStorage から復元
   const [viewMode, setViewMode] = useState<ViewMode>(
@@ -105,33 +115,39 @@ export default function GamesPage() {
   const fetchGames = useCallback(async () => {
     if (teamFilter === null) return
     setLoading(true)
-    let q = supabase
-      .from('games')
-      .select('*, at_bats(*), pitching_stats(*)')
-      .order('game_date', { ascending: false })
-    if (teamFilter !== ALL_TEAMS) q = q.eq('team_id', teamFilter)
-    const { data } = await q.range(0, PAGE_SIZE - 1)
-    const rows = (data ?? []) as GameWithPitching[]
-    setGames(rows)
-    setHasMore(rows.length === PAGE_SIZE)
+    try {
+      setGames(await fetchGameIndex(supabase, teamFilter === ALL_TEAMS ? null : teamFilter))
+      setRows(new Map())
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   }, [supabase, teamFilter])
 
-  const loadMore = useCallback(async () => {
-    setLoadingMore(true)
-    let q = supabase
-      .from('games')
-      .select('*, at_bats(*), pitching_stats(*)')
-      .order('game_date', { ascending: false })
-    if (teamFilter && teamFilter !== ALL_TEAMS) q = q.eq('team_id', teamFilter)
-    const { data } = await q.range(games.length, games.length + PAGE_SIZE - 1)
-    const rows = (data ?? []) as GameWithPitching[]
-    setGames((prev) => [...prev, ...rows])
-    setHasMore(rows.length === PAGE_SIZE)
-    setLoadingMore(false)
-  }, [supabase, games.length, teamFilter])
-
   useEffect(() => { fetchGames() }, [fetchGames])
+
+  // U-10: ホームの「未入力の試合が○件」から来たとき、該当する試合だけを出す。
+  // 選んだ条件は端末に残すので、1試合入力して戻っても続きから始められる
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  useEffect(() => {
+    if (searchParams.get('record') !== 'unrecorded') return
+    const period = searchParams.get('period') ?? 'all'
+    setSearchText('')
+    setResultFilter('all')
+    setStadiumFilter('')
+    setPeriodFilter(period)
+    setRecordFilter('unrecorded')
+    setViewMode('list')
+    sessionStorage.removeItem('games_result')
+    sessionStorage.removeItem('games_stadium')
+    sessionStorage.setItem('games_period', period)
+    sessionStorage.setItem('games_record', 'unrecorded')
+    sessionStorage.setItem('games_view', 'list')
+    router.replace(pathname, { scroll: false })
+  }, [searchParams, router, pathname])
 
   // 球場リストを動的取得
   const stadiums = useMemo(() => {
@@ -163,25 +179,64 @@ export default function GamesPage() {
       const matchResult  = resultFilter === 'all' || g.result === resultFilter
       const matchStadium = stadiumFilter === '' || g.stadium === stadiumFilter
       const matchPd      = matchPeriod(g.game_date, periodFilter)
-      return matchText && matchResult && matchStadium && matchPd
+      const matchRecord  = recordFilter === 'all' || gameStatus(g.did_not_play, g.atBatCount, g.pitchingCount) === recordFilter
+      return matchText && matchResult && matchStadium && matchPd && matchRecord
     })
-  }, [games, searchText, resultFilter, stadiumFilter, periodFilter])
+  }, [games, searchText, resultFilter, stadiumFilter, periodFilter, recordFilter])
+
+  // 条件が変わったら最初の50件に戻す
+  useEffect(() => { setLimit(PAGE_SIZE) }, [searchText, resultFilter, stadiumFilter, periodFilter, recordFilter, teamFilter, viewMode])
+
+  // U-10: 表示する試合のうち、まだ中身のないものを取りにいく
+  const visible = useMemo(() => filteredGames.slice(0, limit), [filteredGames, limit])
+  const missingKey = viewMode === 'calendar' ? '' : visible.filter(g => !rows.has(g.id)).map(g => g.id).join(',')
+  const [rowsRetry, setRowsRetry] = useState(0)
+  useEffect(() => {
+    if (!missingKey) return
+    let alive = true
+    fetchGameRows(supabase, missingKey.split(','))
+      .then(fetched => {
+        if (!alive) return
+        setRowsFailed(false)
+        setRows(prev => {
+          const next = new Map(prev)
+          for (const r of fetched) next.set(r.id, r as GameWithPitching)
+          return next
+        })
+      })
+      .catch(() => { if (alive) setRowsFailed(true) })
+    return () => { alive = false }
+  }, [missingKey, rowsRetry, supabase])
+  const shownGames = useMemo(
+    () => visible.flatMap(g => { const r = rows.get(g.id); return r ? [r] : [] }),
+    [visible, rows]
+  )
+  const hasMore = filteredGames.length > limit
 
   // S-2: リストビュー用・年別グルーピング
   const groupedByYear = useMemo(() => {
     const map = new Map<number, GameWithPitching[]>()
-    for (const g of filteredGames) {
-      const yr = (g as GameWithPitching & { season?: number }).season
-        ?? parseInt(g.game_date.slice(0, 4))
+    for (const g of shownGames) {
+      const yr = g.season ?? parseInt(g.game_date.slice(0, 4))
       if (!map.has(yr)) map.set(yr, [])
       map.get(yr)!.push(g)
     }
     return Array.from(map.entries()).sort((a, b) => b[0] - a[0]) // 年降順
+  }, [shownGames])
+  // 年ごとの試合数・勝敗は、まだ表示していない試合も含めて数える
+  const yearTotals = useMemo(() => {
+    const map = new Map<number, { win: number; loss: number; draw: number }>()
+    for (const g of filteredGames) {
+      const t = map.get(g.season) ?? { win: 0, loss: 0, draw: 0 }
+      t[g.result]++
+      map.set(g.season, t)
+    }
+    return map
   }, [filteredGames])
 
-  const isFiltered = searchText.trim() !== '' || resultFilter !== 'all' || stadiumFilter !== '' || periodFilter !== 'all'
+  const isFiltered = searchText.trim() !== '' || resultFilter !== 'all' || stadiumFilter !== '' || periodFilter !== 'all' || recordFilter !== 'all'
   // U-3: シートの中の絞り込み（勝敗・期間・球場）の使用数。検索欄は数えない
-  const activeFilterCount = (resultFilter !== 'all' ? 1 : 0) + (periodFilter !== 'all' ? 1 : 0) + (stadiumFilter !== '' ? 1 : 0)
+  const activeFilterCount = (resultFilter !== 'all' ? 1 : 0) + (periodFilter !== 'all' ? 1 : 0) + (stadiumFilter !== '' ? 1 : 0) + (recordFilter !== 'all' ? 1 : 0)
   const [filterOpen, setFilterOpen] = useState(false)
   const closeFilter = useCallback(() => setFilterOpen(false), [])
 
@@ -191,10 +246,12 @@ export default function GamesPage() {
     setResultFilter('all')
     setStadiumFilter('')
     setPeriodFilter('all')
+    setRecordFilter('all')
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem('games_result')
       sessionStorage.removeItem('games_stadium')
       sessionStorage.removeItem('games_period')
+      sessionStorage.removeItem('games_record')
     }
   }
 
@@ -208,14 +265,27 @@ export default function GamesPage() {
 
   const handleDelete = async (id: string) => {
     setDeletingId(id)
-    setDeleteFailure(null)
+    setFailure(null)
     const res = await safeWrite(supabase, (_uid, signal) =>
       supabase.from('games').delete().eq('id', id).abortSignal(signal))
     setConfirmId(null)
     setDeletingId(null)
     // U-8: 失敗を知らせる（以前は消えていなくても何も出なかった）
-    if (!res.ok) { setDeleteFailure({ id, reason: res.reason }); return }
+    if (!res.ok) { setFailure({ reason: res.reason, action: '試合を削除', retry: () => handleDelete(id) }); return }
     setGames(prev => prev.filter(g => g.id !== id))
+  }
+
+  // U-10: 「出場なし」を付ける・外す
+  const handleSetAbsent = async (id: string, value: boolean) => {
+    setFailure(null)
+    const res = await safeWrite(supabase, (uid, signal) =>
+      supabase.from('games').update({ did_not_play: value }).eq('id', id).eq('user_id', uid).abortSignal(signal))
+    if (!res.ok) { setFailure({ reason: res.reason, action: '「出場なし」を変更', retry: () => handleSetAbsent(id, value) }); return }
+    setGames(prev => prev.map(g => g.id === id ? { ...g, did_not_play: value } : g))
+    setRows(prev => {
+      const row = prev.get(id)
+      return row ? new Map(prev).set(id, { ...row, did_not_play: value }) : prev
+    })
   }
 
   const card = "bg-lv1 rounded-xl shadow-sm border border-s2"
@@ -225,6 +295,13 @@ export default function GamesPage() {
     { value: 'win',  label: '勝' },
     { value: 'loss', label: '負' },
     { value: 'draw', label: '分' },
+  ]
+
+  const RECORD_FILTERS: { value: RecordFilter; label: string }[] = [
+    { value: 'all',        label: 'すべて' },
+    { value: 'recorded',   label: '入力済み' },
+    { value: 'unrecorded', label: '未入力' },
+    { value: 'absent',     label: '出場なし' },
   ]
 
   return (
@@ -259,9 +336,9 @@ export default function GamesPage() {
         )}
       </div>
 
-      {deleteFailure && (
-        <SaveError reason={deleteFailure.reason} action="試合を削除" keepsInput={false}
-          onRetry={() => handleDelete(deleteFailure.id)} retrying={!!deletingId} />
+      {failure && (
+        <SaveError reason={failure.reason} action={failure.action} keepsInput={false}
+          onRetry={failure.retry} retrying={!!deletingId} />
       )}
 
       {/* ─── 検索 ＋ 絞り込み（U-3: 勝敗・期間・球場は下から出るシートへ） ─── */}
@@ -300,6 +377,9 @@ export default function GamesPage() {
             <div className="flex items-center gap-1.5 flex-wrap">
               {resultFilter !== 'all' && (
                 <FilterChip label={RESULT_FILTERS.find(r => r.value === resultFilter)?.label ?? ''} onRemove={() => { setResultFilter('all'); sessionStorage.setItem('games_result', 'all') }} />
+              )}
+              {recordFilter !== 'all' && (
+                <FilterChip label={RECORD_FILTERS.find(r => r.value === recordFilter)?.label ?? ''} onRemove={() => { setRecordFilter('all'); sessionStorage.setItem('games_record', 'all') }} />
               )}
               {periodFilter !== 'all' && (
                 <FilterChip label={periodOptions.find(o => o.value === periodFilter)?.label ?? periodFilter} onRemove={() => { setPeriodFilter('all'); sessionStorage.setItem('games_period', 'all') }} />
@@ -344,6 +424,18 @@ export default function GamesPage() {
               options={RESULT_FILTERS}
             />
           </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-sub1">成績の入力</p>
+            <SegmentedControl
+              ariaLabel="成績の入力で絞り込み"
+              value={recordFilter}
+              onChange={v => {
+                setRecordFilter(v)
+                sessionStorage.setItem('games_record', v)
+              }}
+              options={RECORD_FILTERS}
+            />
+          </div>
           {periodOptions.length > 0 && (
             <label className="block space-y-2">
               <span className="block text-sm font-medium text-sub1">期間</span>
@@ -384,17 +476,18 @@ export default function GamesPage() {
       </BottomSheet>
 
       {/* P-8: カレンダービュー */}
-      {!loading && viewMode === 'calendar' && (
-        <GamesCalendar games={games} />
+      {!loading && !loadFailed && viewMode === 'calendar' && (
+        <GamesCalendar games={filteredGames} />
       )}
 
       {/* S-1: 表ビュー */}
-      {!loading && viewMode === 'table' && (
-        <GamesTableView games={filteredGames as GameWithPitching[]} />
+      {!loading && !loadFailed && viewMode === 'table' && (filteredGames.length === 0 || shownGames.length > 0) && (
+        <GamesTableView games={shownGames} />
       )}
 
       {/* リストビュー */}
-      {viewMode === 'list' && (loading ? (
+      {loadFailed && !loading && <LoadError onRetry={fetchGames} />}
+      {viewMode === 'list' && !(loadFailed && !loading) && (loading || (visible.length > 0 && shownGames.length === 0 && !rowsFailed) ? (
         <div className={`min-h-[520px] ${card} divide-y divide-s2`}>
           {[1,2,3].map(i => <SkeletonRow key={i} />)}
         </div>
@@ -409,25 +502,19 @@ export default function GamesPage() {
       ) : filteredGames.length === 0 ? (
         <div className={`${card} p-12 text-center`}>
           <div className="text-4xl mb-3">🔍</div>
-          <p className="text-sub2">条件に一致する試合がありません</p>
+          <p className="text-sub2">{recordFilter === 'unrecorded' ? '未入力の試合はありません' : '条件に一致する試合がありません'}</p>
         </div>
       ) : (
         <div className="space-y-4">
-          {/* 最新N件バナー */}
-          {hasMore && !searchText && resultFilter === 'all' && !stadiumFilter && periodFilter === 'all' && (
-            <p className="text-xs text-sub2 text-center">最新{games.length}件を表示中</p>
-          )}
           {/* S-2: 年別セクション */}
           {groupedByYear.map(([yr, yearGames]) => {
-            const wins   = yearGames.filter(g => g.result === 'win').length
-            const losses = yearGames.filter(g => g.result === 'loss').length
-            const draws  = yearGames.filter(g => g.result === 'draw').length
+            const { win: wins, loss: losses, draw: draws } = yearTotals.get(yr) ?? { win: 0, loss: 0, draw: 0 }
             return (
               <div key={yr}>
                 {/* 年セクションヘッダー */}
                 <div className="flex items-center gap-2 px-1 mb-2">
                   <span className="text-sm font-semibold text-sub1">{yr}年</span>
-                  <span className="text-xs text-sub2">{yearGames.length}試合</span>
+                  <span className="text-xs text-sub2">{wins + losses + draws}試合</span>
                   <span className="text-xs text-sub2">
                     {wins}勝{losses}敗{draws > 0 ? `${draws}分` : ''}
                   </span>
@@ -443,26 +530,34 @@ export default function GamesPage() {
                       deletingId={deletingId}
                       onConfirm={setConfirmId}
                       onDelete={handleDelete}
+                      onSetAbsent={handleSetAbsent}
                     />
                   ))}
                 </div>
               </div>
             )
           })}
-          {/* さらに読み込む */}
-          {hasMore && (
-            <div className="pt-2 text-center">
-              <button
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="px-6 py-2 text-sm font-medium text-sub1 border border-s2 rounded-lg bg-lv1 hover:bg-lv2 transition-colors disabled:opacity-50"
-              >
-                {loadingMore ? '読み込み中...' : 'さらに読み込む'}
-              </button>
-            </div>
-          )}
         </div>
       ))}
+
+      {/* 中身の取得に失敗したとき（残りの試合） */}
+      {rowsFailed && !loading && viewMode !== 'calendar' && missingKey && (
+        <LoadError onRetry={() => { setRowsFailed(false); setRowsRetry(n => n + 1) }} />
+      )}
+
+      {/* さらに表示（リスト・表で共通） */}
+      {!loading && hasMore && viewMode !== 'calendar' && shownGames.length > 0 && (
+        <div className="pt-2 text-center">
+          <button
+            type="button"
+            onClick={() => setLimit(n => n + PAGE_SIZE)}
+            disabled={!!missingKey}
+            className="btn min-h-11 px-6 text-sm font-medium text-sub1 border border-s2 rounded-xl bg-lv1 disabled:opacity-50"
+          >
+            {missingKey ? '読み込み中...' : `さらに表示（残り${filteredGames.length - limit}件）`}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
+import { fetchAdjacentGames } from '@/lib/adjacent-games'
 import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
 import { safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { Game, PitchingStat, PitchingResult } from '@/lib/supabase/types'
@@ -96,24 +97,8 @@ export default function PitchingPage() {
   // 前後ゲームナビ取得
   useEffect(() => {
     if (!game) return
-    const fetchNavGames = async () => {
-      const [{ data: prev }, { data: next }] = await Promise.all([
-        supabase.from('games').select('id, game_date, opponent')
-          .lt('game_date', game.game_date)
-          .order('game_date', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase.from('games').select('id, game_date, opponent')
-          .gt('game_date', game.game_date)
-          .order('game_date', { ascending: true })
-          .limit(1)
-          .maybeSingle(),
-      ])
-      setPrevGame(prev as NavGame ?? null)
-      setNextGame(next as NavGame ?? null)
-    }
-    fetchNavGames()
-  }, [game?.game_date, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
+    fetchAdjacentGames(supabase, game).then(({ prev, next }) => { setPrevGame(prev); setNextGame(next) })
+  }, [game?.id, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const innings_pitched = inningsWhole * 3 + inningsThirds
 

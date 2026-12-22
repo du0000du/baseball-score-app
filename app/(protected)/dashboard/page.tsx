@@ -1,3 +1,4 @@
+import { gameStatus } from '@/lib/game-status'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient, getCachedUser } from '@/lib/supabase/server'
@@ -154,10 +155,10 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
     else break
   }
 
-  // P-3: 打席未入力試合カウント（メモあり試合は除外）
-  const unrecordedCount = typedGames.filter(
-    g => g.at_bats.length === 0 && !(g.notes && g.notes.trim() !== '')
-  ).length
+  // U-10: 未入力 = 打席も投手成績もなく、「出場なし」でもない試合（以前はメモがあるだけで外れていた）
+  const pitchedGameIds = new Set(pitchingStats.map(p => p.game_id))
+  const statusOf = (g: GameWithAtBats) => gameStatus(g.did_not_play, g.at_bats.length, pitchedGameIds.has(g.id) ? 1 : 0)
+  const unrecordedCount = typedGames.filter(g => statusOf(g) === 'unrecorded').length
 
   const recentAtBats = recentPlayed.flatMap((g) => g.at_bats)
   const recentStats = calcBattingStats(recentAtBats)
@@ -247,9 +248,9 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
 
       {/* P-3: 打席未入力の試合 */}
       {unrecordedCount > 0 && (
-        <Link href="/games" className="flex items-center gap-2 min-h-11 px-4 rounded-xl bg-neu text-neu-t text-sm font-medium">
+        <Link href={`/games?record=unrecorded&period=${displayYear}`} className="flex items-center gap-2 min-h-11 px-4 rounded-xl bg-neu text-neu-t text-sm font-medium">
           <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden />
-          <span className="flex-1">打席未入力の試合が {unrecordedCount} 件あります</span>
+          <span className="flex-1">成績が未入力の試合が {unrecordedCount} 件あります</span>
           <ChevronRight className="w-4 h-4 shrink-0" aria-hidden />
         </Link>
       )}
@@ -495,7 +496,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         <span className="shrink-0 text-sm text-main tabular-nums">
                           {game.at_bats.length > 0
                             ? <>{gameStats.hits}-{gameStats.ab}{gameStats.hrs > 0 && <span className="text-accent ml-1">{gameStats.hrs}HR</span>}</>
-                            : <span className="text-xs text-sub2">打席なし</span>}
+                            : <span className="text-xs text-sub2">{{ recorded: '打席なし', absent: '出場なし', unrecorded: '未入力' }[statusOf(game)]}</span>}
                         </span>
                       </Link>
                     </li>

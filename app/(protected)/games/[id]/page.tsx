@@ -4,6 +4,8 @@ import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { fetchAdjacentGames } from '@/lib/adjacent-games'
+import { gameStatus } from '@/lib/game-status'
 import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
 import { safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtERA, formatIP } from '@/lib/stats'
@@ -12,7 +14,7 @@ import type { AtBat, Game, PitchingStat, Direction, ResultType } from '@/lib/sup
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 import { OverflowMenu } from '@/app/(protected)/_components/ui/PageHeader'
-import { Check, ChevronLeft, ClipboardList, CircleDot, Copy, MapPin, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, ClipboardList, CircleDot, Copy, MapPin, Pencil, Trash2, UserX } from 'lucide-react'
 
 function formatDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-')
@@ -48,6 +50,9 @@ export default function GameDetailPage() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [memoError, setMemoError] = useState<SaveFailure | null>(null)
+  // U-10: 「出場なし」の切り替え
+  const [savingAbsent, setSavingAbsent] = useState(false)
+  const [absentError, setAbsentError] = useState<SaveFailure | null>(null)
 
   useEffect(() => {
     const load = async () => {
@@ -66,20 +71,9 @@ export default function GameDetailPage() {
       setLoading(false)
       // 前後ナビ用
       if (g) {
-        const [{ data: prev }, { data: next }] = await Promise.all([
-          supabase.from('games').select('id, game_date, opponent')
-            .lt('game_date', (g as Game).game_date)
-            .order('game_date', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-          supabase.from('games').select('id, game_date, opponent')
-            .gt('game_date', (g as Game).game_date)
-            .order('game_date', { ascending: true })
-            .limit(1)
-            .maybeSingle(),
-        ])
-        setPrevGame(prev as NavGame ?? null)
-        setNextGame(next as NavGame ?? null)
+        const { prev, next } = await fetchAdjacentGames(supabase, g as Game)
+        setPrevGame(prev)
+        setNextGame(next)
       }
     }
     load()
@@ -125,6 +119,17 @@ export default function GameDetailPage() {
       return
     }
     router.push('/games')
+  }
+
+  const status = gameStatus(game.did_not_play, atBats.length, pitching ? 1 : 0)
+  const setDidNotPlay = async (value: boolean) => {
+    setSavingAbsent(true)
+    setAbsentError(null)
+    const res = await safeWrite(supabase, (uid, signal) =>
+      supabase.from('games').update({ did_not_play: value }).eq('id', gameId).eq('user_id', uid).abortSignal(signal))
+    setSavingAbsent(false)
+    if (!res.ok) { setAbsentError(res.reason); return }
+    setGame(prev => prev && { ...prev, did_not_play: value })
   }
 
   // U-8: 保存できたときだけ「保存しました」と出し、失敗したら入力欄を開いたままにする
@@ -301,13 +306,28 @@ export default function GameDetailPage() {
         </Link>
       </div>
 
+      {/* U-10: 成績のない試合が「入力忘れ」か「出場なし」かを記録する */}
+      {status !== 'recorded' && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 rounded-xl bg-lv1 border border-s2 pl-4 pr-1 py-1">
+            <UserX className="w-4 h-4 shrink-0 text-sub1" aria-hidden />
+            <span className="flex-1 text-sm text-main">{status === 'absent' ? '出場なしとして記録しています' : '成績が未入力です'}</span>
+            <button type="button" disabled={savingAbsent} onClick={() => setDidNotPlay(status !== 'absent')}
+              className="btn shrink-0 min-h-11 px-3 text-sm font-semibold text-theme disabled:opacity-40">
+              {savingAbsent ? '記録中...' : status === 'absent' ? '取り消す' : '出場なしにする'}
+            </button>
+          </div>
+          {absentError && <SaveError reason={absentError} action="記録" keepsInput={false} />}
+        </div>
+      )}
+
       {/* 打撃成績 */}
       <div className={`${card} p-4`}>
         <h2 className={`${sectionTitle} mb-3`}>打撃成績</h2>
 
         {atBats.length === 0 ? (
           <div className="text-center py-4">
-            <p className="text-sub2 text-sm mb-2">打席記録がありません</p>
+            <p className="text-sub2 text-sm mb-2">{status === 'absent' ? 'この試合は出場なしです' : '打席記録がありません'}</p>
             <Link href={`/games/${game.id}/at-bats`} className="text-accent text-sm hover:underline">
               打席を入力する →
             </Link>

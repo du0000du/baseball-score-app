@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CircleDot, ListChecks, MoreVertical, Pencil, Trash2 } from 'lucide-react'
+import { CircleDot, ListChecks, MoreVertical, Pencil, Trash2, UserX } from 'lucide-react'
 import { FIELDING_POSITIONS, type AtBat, type FieldingPosition, type PitchingStat } from '@/lib/supabase/types'
 import { formatIP } from '@/lib/stats'
+import { gameStatus } from '@/lib/game-status'
 import { RESULT_TAG } from './gameConstants'
 
 // page.tsx の GameWithPitching のうち GamesListCard が必要とする最小サブセット
@@ -17,6 +18,7 @@ interface GameForList {
   score_them: number
   stadium?: string | null
   notes?: string | null
+  did_not_play: boolean
   at_bats: AtBat[]
   pitching_stats: PitchingStat[]
 }
@@ -27,6 +29,8 @@ interface Props {
   deletingId: string | null
   onConfirm: (id: string | null) => void
   onDelete: (id: string) => void
+  /** U-10: 「出場なし」の切り替え */
+  onSetAbsent: (id: string, value: boolean) => void
   /** B-4c: 複数チーム所属のときだけ渡す（試合のチーム名を表示） */
   teamName?: string | null
 }
@@ -72,7 +76,7 @@ function sortedAtBats(atBats: AtBat[]): AtBat[] {
 }
 
 // U-3: カードごとの「…」メニュー（打席入力・投球入力・編集・削除）
-function CardMenu({ gameId, hasAtBats, hasPitching, onDelete }: { gameId: string; hasAtBats: boolean; hasPitching: boolean; onDelete: () => void }) {
+function CardMenu({ gameId, hasAtBats, hasPitching, absent, onSetAbsent, onDelete }: { gameId: string; hasAtBats: boolean; hasPitching: boolean; absent: boolean; onSetAbsent: (value: boolean) => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -104,13 +108,18 @@ function CardMenu({ gameId, hasAtBats, hasPitching, onDelete }: { gameId: string
         <MoreVertical className="w-5 h-5" aria-hidden />
       </button>
       {open && (
-        <div role="menu" className="absolute right-1 top-12 z-30 min-w-[12rem] py-1 rounded-xl border border-s2 bg-lv1 shadow-lg animate-fade-in">
+        <div role="menu" className="absolute right-1 top-12 z-[35] min-w-[12rem] py-1 rounded-xl border border-s2 bg-lv1 shadow-lg animate-fade-in">
           <Link role="menuitem" href={`/games/${gameId}/at-bats`} className={`${item} text-main`}>
             <ListChecks className="w-4 h-4 text-sub1" aria-hidden />{hasAtBats ? '打席を編集' : '打席を入力'}
           </Link>
           <Link role="menuitem" href={`/games/${gameId}/pitching`} className={`${item} text-main`}>
             <CircleDot className="w-4 h-4 text-sub1" aria-hidden />{hasPitching ? '投球を編集' : '投球を入力'}
           </Link>
+          {!hasAtBats && !hasPitching && (
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); onSetAbsent(!absent) }} className={`${item} w-full text-main`}>
+              <UserX className="w-4 h-4 text-sub1" aria-hidden />{absent ? '出場なしを取り消す' : '出場なしにする'}
+            </button>
+          )}
           <Link role="menuitem" href={`/games/${gameId}/edit`} className={`${item} text-main`}>
             <Pencil className="w-4 h-4 text-sub1" aria-hidden />試合情報を編集
           </Link>
@@ -125,7 +134,7 @@ function CardMenu({ gameId, hasAtBats, hasPitching, onDelete }: { gameId: string
 
 // ── コンポーネント ──
 
-export default function GamesListCard({ game, confirmId, deletingId, onConfirm, onDelete, teamName }: Props) {
+export default function GamesListCard({ game, confirmId, deletingId, onConfirm, onDelete, onSetAbsent, teamName }: Props) {
   const card = "bg-lv1 rounded-xl shadow-sm border border-s2"
   const memo     = memoPreview(game.notes)
   const order    = topBattingOrder(game.at_bats ?? [])
@@ -136,6 +145,7 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
   // 打席タグ（打順順）
   const atBatTags = sortedAtBats(game.at_bats ?? [])
   const hasAtBats = atBatTags.length > 0
+  const status = gameStatus(game.did_not_play, atBatTags.length, game.pitching_stats?.length ?? 0)
 
   // 勝敗マーク
   const resultMark =
@@ -185,7 +195,9 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
             {/* S-1: 打席タグ列 */}
             <div className="flex items-center gap-1 flex-wrap mt-1.5">
               {!hasAtBats ? (
-                <span className="text-xs text-neu-t bg-neu/20 rounded px-1.5 py-0.5 font-medium">未入力</span>
+                status === 'unrecorded'
+                  ? <span className="text-xs text-neu-t bg-neu rounded px-1.5 py-0.5 font-medium">未入力</span>
+                  : status === 'absent' && <span className="text-xs text-sub2 bg-lv2 rounded px-1.5 py-0.5 font-medium">出場なし</span>
               ) : (
                 atBatTags.map(ab => {
                   const style = RESULT_TAG[ab.result_type]
@@ -212,6 +224,8 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
           gameId={game.id}
           hasAtBats={hasAtBats}
           hasPitching={(game.pitching_stats?.length ?? 0) > 0}
+          absent={status === 'absent'}
+          onSetAbsent={v => onSetAbsent(game.id, v)}
           onDelete={() => onConfirm(game.id)}
         />
       </div>

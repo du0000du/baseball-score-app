@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { formatIP } from '@/lib/stats'
 import type { AtBat, PitchingStat } from '@/lib/supabase/types'
+import { gameStatus } from '@/lib/game-status'
 import { RESULT_TAG } from './gameConstants'
 
 interface GameForTable {
@@ -13,6 +14,7 @@ interface GameForTable {
   score_us: number
   score_them: number
   season: number
+  did_not_play: boolean
   at_bats: AtBat[]
   pitching_stats: PitchingStat[]
 }
@@ -78,7 +80,8 @@ export default function GamesTableView({ games }: Props) {
               const atBatTags = sortedAtBats(game.at_bats ?? [])
               const pitch = pitchingSummary(game.pitching_stats?.[0])
               const hasAtBats = atBatTags.length > 0
-              const hasLine2 = hasAtBats || pitch
+              const status = gameStatus(game.did_not_play, atBatTags.length, game.pitching_stats?.length ?? 0)
+              const hasLine2 = hasAtBats || pitch || status !== 'recorded'
 
               return (
                 <Link
@@ -112,7 +115,9 @@ export default function GamesTableView({ games }: Props) {
                   {hasLine2 && (
                     <div className="flex items-center gap-1 flex-wrap mt-1.5 pl-12">
                       {!hasAtBats ? (
-                        <span className="text-xs text-neu-t bg-neu/20 rounded px-1.5 py-0.5 font-medium">未入力</span>
+                        status === 'unrecorded'
+                          ? <span className="text-xs text-neu-t bg-neu rounded px-1.5 py-0.5 font-medium">未入力</span>
+                          : status === 'absent' && <span className="text-xs text-sub2 bg-lv2 rounded px-1.5 py-0.5 font-medium">出場なし</span>
                       ) : (
                         atBatTags.map(ab => {
                           const style = RESULT_TAG[ab.result_type]

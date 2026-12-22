@@ -1,7 +1,7 @@
 'use client'
 
 // 打席入力の画面（U-9b）。状態と保存は _useAtBatEntry
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, CircleDot } from 'lucide-react'
 import { SaveError, LoadError, DraftRestored } from '@/app/(protected)/_components/ui/SaveNotice'
@@ -15,11 +15,13 @@ import AtBatForm from './_AtBatForm'
 export default function AtBatsPage() {
   const params = useParams()
   const gameId = params.id as string
+  const router = useRouter()
   const entry = useAtBatEntry(gameId)
   const {
     game, atBats, loading, setLoading, loadFailed, fetchData, prevGame, nextGame,
     editingAtBatId, resultType, direction, submitting, saveFailure, handleSubmit,
     draftRestored, discardDraft, savedFlash, listFailure, deletingId, movingId, undoAtBat, handleUndoDelete,
+    markingAbsent, markDidNotPlay,
   } = entry
 
   if (loading) {
@@ -81,6 +83,14 @@ export default function AtBatsPage() {
           <Link href={`/games/${gameId}/pitching`} className="btn w-full min-h-11 inline-flex items-center justify-center gap-2 rounded-xl border border-s2 text-sm font-semibold text-main">
             <CircleDot className="w-4 h-4 text-sub1" aria-hidden />投手成績を入力する
           </Link>
+          {/* U-10: 出場していない試合は、ここから「出場なし」にして終われる */}
+          {atBats.length === 0 && !game.did_not_play && (
+            <button type="button" disabled={markingAbsent}
+              onClick={async () => { if (await markDidNotPlay()) router.push(`/games/${gameId}`) }}
+              className="btn w-full min-h-11 rounded-xl text-sm font-semibold text-sub1 disabled:opacity-40">
+              {markingAbsent ? '記録中...' : 'この試合には出場していない'}
+            </button>
+          )}
           <GameNavBar prevGame={prevGame} nextGame={nextGame} />
         </div>
       )}
