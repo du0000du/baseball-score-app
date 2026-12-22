@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { displayNameOf, ensureUserRow } from '@/lib/ensure-user'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -19,8 +20,10 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      // はじめての人の users の行を用意する。失敗してもログインは続け、ホームを開いたときにもう一度試す
+      if (data.user) await ensureUserRow(supabase, data.user.id, displayNameOf(data.user.user_metadata))
       const redirectUrl = getBaseUrl(request)
       return NextResponse.redirect(`${redirectUrl}${next}`)
     } else {

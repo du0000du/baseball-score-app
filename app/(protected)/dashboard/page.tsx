@@ -1,5 +1,6 @@
 import RecordIcon from '@/app/(protected)/_components/ui/RecordIcon'
 import { gameStatus } from '@/lib/game-status'
+import { ensureUserRow } from '@/lib/ensure-user'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient, getCachedUser } from '@/lib/supabase/server'
@@ -94,7 +95,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
   //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
   // B-4: 投手成績はチームで絞るため games.team_id も取得し、絞り込みはメモリ上で行う
-  const [{ data: profile }, { data: careerGamesData }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: careerGamesData }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
     supabase.from('games').select('*, at_bats(*)').eq('user_id', user!.id).order('game_date', { ascending: true }),
     supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
@@ -102,6 +103,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
       .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
     cookies(),
   ])
+  // すでにログイン済みで users の行がない人のための予備（ログイン時にも作っている）。PGRST116 = 行がない
+  if (!profile && profileError?.code === 'PGRST116') await ensureUserRow(supabase, user!.id, user!.displayName)
   const typedProfile = profile as Pick<User, 'team_name' | 'name'> | null
 
   // B-4: 表示するチーム（URL ?team= → cookie → 全チーム）
