@@ -1,5 +1,6 @@
 'use client'
 
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { todayJst } from '@/lib/date'
 import React, { useState } from 'react'
 import Link from 'next/link'
@@ -61,13 +62,13 @@ export default function GamesCalendar({ games }: Props) {
   return (
     <div className="bg-lv1 rounded-xl border border-s2 overflow-hidden">
       {/* ヘッダー */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-s2">
-        <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-lv2 text-sub1 transition-colors">
-          ←
+      <div className="flex items-center justify-between px-2 py-1 border-b border-s2">
+        <button onClick={prevMonth} aria-label="前の月" className="btn w-11 h-11 inline-flex items-center justify-center rounded-xl hover:bg-lv2 text-sub1 transition-colors">
+          <ChevronLeft className="w-5 h-5" aria-hidden />
         </button>
         <span className="font-semibold text-main">{monthLabel}</span>
-        <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-lv2 text-sub1 transition-colors">
-          →
+        <button onClick={nextMonth} aria-label="次の月" className="btn w-11 h-11 inline-flex items-center justify-center rounded-xl hover:bg-lv2 text-sub1 transition-colors">
+          <ChevronRight className="w-5 h-5" aria-hidden />
         </button>
       </div>
 
@@ -97,7 +98,7 @@ export default function GamesCalendar({ games }: Props) {
           return (
             <div
               key={dateStr}
-              className={`min-h-[56px] border-b border-r border-s2 p-1 ${
+              className={`min-h-[56px] border-b border-r border-s2 p-0.5 pt-1 ${
                 (firstDay + i + 1) % 7 === 0 ? 'border-r-0' : ''
               }`}
             >
@@ -119,10 +120,11 @@ export default function GamesCalendar({ games }: Props) {
                   <Link
                     key={g.id}
                     href={`/games/${g.id}`}
-                    className="block text-[10px] leading-tight px-0.5 py-0.5 rounded hover:bg-lv2 transition-colors"
+                    aria-label={`${dateStr} vs ${g.opponent} ${g.score_us}-${g.score_them}`}
+                    className="flex flex-col items-center justify-center min-h-11 text-xs leading-tight rounded-lg bg-lv2 hover:bg-s2 transition-colors mb-0.5"
                   >
                     <span className={`font-bold ${markClass}`}>{mark}</span>
-                    <span className="text-sub2 ml-0.5 truncate">{g.score_us}-{g.score_them}</span>
+                    <span className="text-main tabular-nums whitespace-nowrap">{g.score_us}-{g.score_them}</span>
                   </Link>
                 )
               })}

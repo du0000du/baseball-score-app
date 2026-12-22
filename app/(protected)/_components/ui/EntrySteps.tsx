@@ -6,17 +6,17 @@ import { Check } from 'lucide-react'
 
 type Step = 1 | 2 | 3
 
-const STEPS: { n: Step; label: string; path: (id: string) => string }[] = [
+const STEPS: { n: Step; label: string; note?: string; path: (id: string) => string }[] = [
   { n: 1, label: '試合情報', path: id => `/games/${id}/edit` },
   { n: 2, label: '打席',     path: id => `/games/${id}/at-bats` },
-  { n: 3, label: '投手（任意）', path: id => `/games/${id}/pitching` },
+  { n: 3, label: '投手', note: '任意', path: id => `/games/${id}/pitching` },
 ]
 
 export default function EntrySteps({ current, gameId }: { current: Step; gameId?: string }) {
   return (
     <nav aria-label="入力の手順">
       <ol className="grid grid-cols-3 gap-1.5">
-        {STEPS.map(({ n, label, path }) => {
+        {STEPS.map(({ n, label, note, path }) => {
           const state = n < current ? 'done' : n === current ? 'current' : 'todo'
           const inner = (
             <>
@@ -29,10 +29,10 @@ export default function EntrySteps({ current, gameId }: { current: Step; gameId?
               >
                 {state === 'done' ? <Check className="w-3.5 h-3.5" aria-hidden /> : n}
               </span>
-              <span className={`text-xs truncate ${state === 'current' ? 'font-semibold text-main' : 'text-sub1'}`}>{label}</span>
+              <span className={`text-xs truncate ${state === 'current' ? 'font-semibold text-main' : 'text-sub1'}`}>{label}{note && <span className="ml-1 font-normal text-sub2 max-[359px]:hidden">{note}</span>}</span>
             </>
           )
-          const cls = `flex items-center gap-1.5 min-h-11 px-2 rounded-xl border ${
+          const cls = `flex items-center gap-1 min-[360px]:gap-1.5 min-h-11 px-1.5 min-[360px]:px-2 rounded-xl border ${
             state === 'current' ? 'border-theme bg-lv1' : 'border-s2 bg-lv1'
           }`
           return (

@@ -1,5 +1,7 @@
 'use client'
 
+import { Copy } from 'lucide-react'
+import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useRef, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -13,7 +15,7 @@ import SuggestInput from '@/app/(protected)/_components/SuggestInput'
 import { DateScrollPicker } from '../_components/DateScrollPicker'
 import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
 
-const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
+const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 min-h-11 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
 const LABEL  = 'block text-sm font-medium text-main mb-1'
 const LABEL2 = 'block text-sm font-medium text-main mb-2'
 
@@ -217,9 +219,7 @@ export default function NewGamePage() {
     <div className="max-w-lg mx-auto">
       <div className="space-y-3 mb-4">
         <div className="flex items-center gap-3">
-          <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm">
-            ← 試合一覧
-          </Link>
+          <BackLink />
         </div>
         <h1 className="text-2xl font-bold text-accent">試合を登録</h1>
         {/* U-5: 手順表示。登録すると ② 打席 へ進む */}
@@ -229,7 +229,7 @@ export default function NewGamePage() {
       {/* R-3: 複製元バナー */}
       {copyBanner && (
         <div className="mb-4 flex items-center gap-2 bg-theme/10 border border-theme/30 rounded-xl px-4 py-2.5 text-sm text-main">
-          <span className="text-theme">📋</span>
+          <Copy className="w-4 h-4 shrink-0 text-theme" aria-hidden />
           <span>
             <strong>{copyBanner}</strong> の対戦相手・球場を引き継いでいます。
             日付・スコア・勝敗を入力してください。

@@ -190,7 +190,7 @@ export default function SettingsPage() {
                 theme === 'system' ? 'border-theme' : 'border-s2 hover:border-s1'
               }`}
             >
-              <span className="text-sm font-semibold text-main inline-flex items-center gap-1.5">
+              <span className="text-sm font-semibold text-main shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
                 {theme === 'system' && <Check className="w-4 h-4 text-theme" aria-hidden />}自動
               </span>
               <span className="text-xs text-sub2">端末の設定に合わせてデーゲーム／ナイター</span>

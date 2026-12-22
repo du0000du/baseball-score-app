@@ -1,5 +1,6 @@
 'use client'
 
+import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -13,7 +14,7 @@ import { formatIP } from '@/lib/stats'
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 
-const SELECT = 'border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme'
+const SELECT = 'border border-s2 rounded-lg px-3 min-h-11 text-base bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme'
 
 const RESULT_OPTIONS: { value: PitchingResult; label: string }[] = [
   { value: 'none', label: 'なし' },
@@ -152,11 +153,10 @@ export default function PitchingPage() {
   return (
     <div className="max-w-lg space-y-6">
       <div>
-        <div className="space-y-2 mb-2">
-          <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm flex items-center gap-1">
-            ← 試合一覧
-          </Link>
+        <div className="mb-2">
+          <BackLink />
           <GameNavBar prevGame={prevGame} nextGame={nextGame} />
+          <div className="h-2" />
           {/* U-5: 手順表示（① 試合情報 → ② 打席 → ③ 投手） */}
           <EntrySteps current={3} gameId={gameId} />
         </div>
@@ -168,7 +168,7 @@ export default function PitchingPage() {
         )}
       </div>
 
-      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-5">
+      <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-4 sm:p-6 space-y-5">
 
         {/* 投球回 */}
         <div>
@@ -204,12 +204,12 @@ export default function PitchingPage() {
         {/* 勝敗セーブ */}
         <div>
           <label className="block text-sm font-medium text-main mb-2">登板結果</label>
-          <div className="flex gap-2 flex-wrap">
+          <div className="grid grid-cols-5 gap-1.5">
             {RESULT_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setResult(opt.value)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                className={`min-h-11 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   result === opt.value
                     ? 'bg-theme text-on-theme'
                     : 'bg-lv2 text-sub1 hover:bg-s2 dark:hover:bg-lv1'
@@ -234,17 +234,21 @@ export default function PitchingPage() {
           ].map(({ label, value, setter }) => (
             <div key={label}>
               <label className="block text-xs font-medium text-sub1 mb-1">{label}</label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <button
+                  type="button"
+                  aria-label={`${label}を1減らす`}
                   onClick={() => setter(Math.max(0, value - 1))}
-                  className="w-8 h-8 rounded-lg bg-lv2 hover:bg-s2 dark:hover:bg-lv1 text-sub1 font-bold text-lg flex items-center justify-center transition-colors border border-transparent dark:border-s2"
+                  className="btn w-11 h-11 rounded-xl bg-lv2 hover:bg-s2 dark:hover:bg-lv1 text-sub1 font-bold text-lg flex items-center justify-center transition-colors border border-transparent dark:border-s2"
                 >
                   −
                 </button>
                 <span className="w-8 text-center font-semibold text-main">{value}</span>
                 <button
+                  type="button"
+                  aria-label={`${label}を1増やす`}
                   onClick={() => setter(value + 1)}
-                  className="w-8 h-8 rounded-lg bg-lv2 hover:bg-s2 dark:hover:bg-lv1 text-sub1 font-bold text-lg flex items-center justify-center transition-colors border border-transparent dark:border-s2"
+                  className="btn w-11 h-11 rounded-xl bg-lv2 hover:bg-s2 dark:hover:bg-lv1 text-sub1 font-bold text-lg flex items-center justify-center transition-colors border border-transparent dark:border-s2"
                 >
                   ＋
                 </button>
@@ -255,12 +259,12 @@ export default function PitchingPage() {
 
         {/* 完投 */}
         <div>
-          <label className="flex items-center gap-3 cursor-pointer">
+          <label className="flex items-center gap-3 min-h-11 cursor-pointer">
             <input
               type="checkbox"
               checked={completeGame}
               onChange={(e) => setCompleteGame(e.target.checked)}
-              className="w-4 h-4 rounded accent-theme"
+              className="w-5 h-5 rounded accent-theme"
             />
             <span className="text-sm font-medium text-main">完投</span>
           </label>
@@ -279,7 +283,7 @@ export default function PitchingPage() {
             onChange={(e) => setPitchCount(e.target.value)}
             placeholder="例: 85"
             min={0}
-            className="w-32 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
+            className="w-32 min-h-11 border border-s2 rounded-lg px-3 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
           />
         </div>
 

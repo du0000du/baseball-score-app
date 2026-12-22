@@ -1,5 +1,6 @@
 'use client'
 
+import { SearchX } from 'lucide-react'
 import Link from 'next/link'
 import { formatIP } from '@/lib/stats'
 import type { AtBat, PitchingStat } from '@/lib/supabase/types'
@@ -37,7 +38,7 @@ function sortedAtBats(atBats: AtBat[]): AtBat[] {
 // 投手サマリ（pitching_stats[0] が存在する場合のみ）
 function pitchingSummary(ps: PitchingStat | undefined): string | null {
   if (!ps) return null
-  return `⚾ ${formatIP(ps.innings_pitched)}回 ${ps.strikeouts}K ${ps.earned_runs}自責`
+  return `投手 ${formatIP(ps.innings_pitched)}回 ${ps.strikeouts}K ${ps.earned_runs}自責`
 }
 
 export default function GamesTableView({ games }: Props) {
@@ -53,7 +54,7 @@ export default function GamesTableView({ games }: Props) {
   if (games.length === 0) {
     return (
       <div className="bg-lv1 rounded-xl border border-s2 p-12 text-center">
-        <div className="text-4xl mb-3">🔍</div>
+        <SearchX className="w-8 h-8 mx-auto mb-3 text-sub2" aria-hidden />
         <p className="text-sub2">条件に一致する試合がありません</p>
       </div>
     )

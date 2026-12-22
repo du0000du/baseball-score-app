@@ -1,5 +1,6 @@
 'use client'
 
+import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -13,7 +14,7 @@ import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 import { DateScrollPicker } from '../../_components/DateScrollPicker'
 
-const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
+const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 min-h-11 text-base bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
 const LABEL  = 'block text-sm font-medium text-main mb-1'
 const LABEL2 = 'block text-sm font-medium text-main mb-2'
 
@@ -121,12 +122,10 @@ export default function EditGameForm({
 
   return (
     <div className="max-w-lg mx-auto">
-      <div className="mb-6 space-y-2">
-        <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm flex items-center gap-1">
-          ← 試合一覧
-        </Link>
+      <div className="mb-6">
+        <BackLink />
         <GameNavBar prevGame={prevGame} nextGame={nextGame} />
-        <h1 className="text-2xl font-bold text-accent">試合を編集</h1>
+        <h1 className="mt-3 text-2xl font-bold text-accent">試合を編集</h1>
       </div>
 
       <form onSubmit={handleSubmit} className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-5">
@@ -161,7 +160,7 @@ export default function EditGameForm({
                 key={opt.value}
                 type="button"
                 onClick={() => set('result', opt.value)}
-                className={`py-2 rounded-lg border-2 text-sm font-medium transition-all ${
+                className={`min-h-11 rounded-xl border-2 text-sm font-medium transition-all ${
                   form.result === opt.value
                     ? opt.active
                     : 'border-s2 text-sub2 hover:border-s1'
@@ -178,13 +177,13 @@ export default function EditGameForm({
           <div className="flex items-center gap-3">
             <div className="flex-1">
               <label className="text-xs text-sub2 mb-1 block">自チーム</label>
-              <input type="number" min="0" value={form.score_us} onChange={(e) => set('score_us', e.target.value)}
+              <input type="number" min="0" inputMode="numeric" value={form.score_us} onChange={(e) => set('score_us', e.target.value)}
                 className={`${INPUT} text-center text-lg font-bold`} />
             </div>
             <span className="text-sub2 font-bold mt-5">-</span>
             <div className="flex-1">
               <label className="text-xs text-sub2 mb-1 block">相手チーム</label>
-              <input type="number" min="0" value={form.score_them} onChange={(e) => set('score_them', e.target.value)}
+              <input type="number" min="0" inputMode="numeric" value={form.score_them} onChange={(e) => set('score_them', e.target.value)}
                 className={`${INPUT} text-center text-lg font-bold`} />
             </div>
           </div>
@@ -211,7 +210,7 @@ export default function EditGameForm({
           <SaveError reason={saveFailure} action="更新" onRetry={() => handleSubmit()} retrying={loading} />
         )}
         <button type="submit" disabled={loading}
-          className="w-full bg-theme hover:opacity-90 text-on-theme py-3 rounded-lg font-medium transition-colors disabled:opacity-50">
+          className="w-full bg-theme hover:opacity-90 text-on-theme min-h-12 rounded-xl font-semibold transition-colors disabled:opacity-50">
           {loading ? '更新中...' : '試合を更新する'}
         </button>
       </form>

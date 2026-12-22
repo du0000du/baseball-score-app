@@ -148,7 +148,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         </PieChart>
                       </ResponsiveContainer>
                       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span className="text-2xl font-bold text-accent">{stats.hits}</span>
+                        <span className="text-2xl font-bold text-main">{stats.hits}</span>
                         <span className="text-xs text-sub2">安打</span>
                       </div>
                     </div>
@@ -172,10 +172,10 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <ResponsiveContainer width="100%" height={200}>
                       <LineChart data={avgChartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                        <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
+                        <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
                         <YAxis
                           tickFormatter={(v) => fmtAvg(v)}
-                          tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }}
+                          tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }}
                           domain={[0, 1]}
                         />
                         <Tooltip
@@ -214,10 +214,10 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <ResponsiveContainer width="100%" height={200}>
                       <LineChart data={opsData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                        <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
+                        <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
                         <YAxis
                           domain={[0, 1.4]}
-                          tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }}
+                          tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }}
                           tickFormatter={(v: number) => v.toFixed(1)}
                         />
                         <Tooltip formatter={(v: number, name: string) => [
@@ -243,8 +243,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                     <ResponsiveContainer width="100%" height={160}>
                       <BarChart data={rbiHrData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                        <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
+                        <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
                         <Tooltip />
                         <Bar dataKey="rbi" name="打点" fill="var(--theme)" />
                         <Bar dataKey="hr" name="HR" fill="var(--accent)" />
@@ -288,8 +288,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                       <ResponsiveContainer width="100%" height={160}>
                         <LineChart data={eraData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                          <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
-                          <YAxis tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
+                          <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
+                          <YAxis tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
                           <Tooltip
                             formatter={(v: number, name: string) => [
                               fmtERA(v),
@@ -298,7 +298,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                           />
                           <Legend
                             formatter={(value: string) => value === 'era' ? '累積（実線）' : '単試合（破線）'}
-                            wrapperStyle={{ fontSize: 11 }}
+                            wrapperStyle={{ fontSize: 12 }}
                           />
                           <Line
                             type="monotone"
@@ -483,8 +483,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                       <ResponsiveContainer width="100%" height={140}>
                         <BarChart data={monthData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                          <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
-                          <YAxis domain={[0, 0.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
+                          <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
+                          <YAxis domain={[0, 0.5]} tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
                           <Tooltip formatter={(v: number, name: string) => [v.toFixed(3).replace(/^0/, ''), '打率']} />
                           <Bar dataKey="avg" fill="var(--theme)" radius={[4,4,0,0]} />
                         </BarChart>
@@ -573,8 +573,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <ResponsiveContainer width="100%" height={140}>
                           <BarChart data={seasonData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                            <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
-                            <YAxis domain={[0, 0.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(2)} />
+                            <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
+                            <YAxis domain={[0, 0.5]} tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(2)} />
                             <Tooltip formatter={(v: number) => [v.toFixed(3).replace(/^0/, ''), '打率']} />
                             <Bar dataKey="avg" fill="var(--theme)" radius={[4,4,0,0]} />
                           </BarChart>
@@ -585,8 +585,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                         <ResponsiveContainer width="100%" height={140}>
                           <BarChart data={seasonData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                            <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} />
-                            <YAxis domain={[0, 1.5]} tick={{ fontSize: 11, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
+                            <XAxis dataKey="year" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
+                            <YAxis domain={[0, 1.5]} tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
                             <Tooltip formatter={(v: number) => [v.toFixed(3).replace(/^0/, ''), 'OPS']} />
                             <Bar dataKey="ops" fill="var(--accent)" radius={[4,4,0,0]} />
                           </BarChart>

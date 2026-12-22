@@ -46,7 +46,7 @@ export default function TeamSelect({
   onChange,
   label = 'チーム',
   labelClassName = 'block text-sm font-medium text-main mb-1',
-  selectClassName = 'w-full border border-s2 rounded-lg px-3 py-2 text-base bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme',
+  selectClassName = 'w-full border border-s2 rounded-lg px-3 py-2 min-h-11 text-base bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme',
 }: {
   teams: TeamOption[]
   value: string

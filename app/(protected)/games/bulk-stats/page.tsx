@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -562,14 +564,12 @@ export default function BulkStatsPage() {
     <div className="max-w-full mx-auto">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 mb-2 flex-wrap">
-        <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm">
-          ← 試合一覧
-        </Link>
+        <BackLink />
         <h1 className="text-xl font-bold text-accent">成績をまとめて編集</h1>
         <select
           value={season}
           onChange={e => setSeason(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
-          className="ml-auto border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+          className="ml-auto border border-s2 rounded-lg px-3 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
         >
           <option value="all">通算</option>
           {years.map(y => <option key={y} value={y}>{y}年</option>)}
@@ -581,7 +581,7 @@ export default function BulkStatsPage() {
 
       {errorMsg && (
         <div className="mb-3 flex items-start gap-2 bg-neg/10 border border-neg/40 text-neg-t rounded-xl px-4 py-3 text-sm">
-          <span className="shrink-0 mt-0.5">⚠️</span>
+          <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -593,13 +593,13 @@ export default function BulkStatsPage() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`px-4 py-1.5 text-sm rounded-md transition-colors ${
+            className={`px-4 min-h-11 text-sm rounded-md transition-colors ${
               tab === key ? 'bg-theme text-on-theme font-medium shadow-sm' : 'text-sub2 hover:text-main'
             }`}
           >
             {label}
             {((key === 'batting' && dirtyBatRows.length > 0) || (key === 'pitching' && dirtyPitRows.length > 0)) && (
-              <span className="ml-1.5 text-[10px] bg-neu text-neu-t rounded-full px-1.5 py-0.5">
+              <span className="ml-1.5 text-xs bg-neu text-neu-t rounded-full px-1.5 py-0.5">
                 {key === 'batting' ? dirtyBatRows.length : dirtyPitRows.length}
               </span>
             )}
@@ -615,7 +615,6 @@ export default function BulkStatsPage() {
         </div>
       ) : games.length === 0 ? (
         <div className="bg-lv1 rounded-xl border border-s2 p-12 text-center">
-          <div className="text-4xl mb-3">⚾</div>
           <p className="text-main font-semibold">該当する試合がありません</p>
           <p className="text-sub2 text-sm mt-1">先に試合を登録してください</p>
           <Link href="/games/bulk-new" className="inline-block mt-4 px-5 py-2.5 rounded-lg bg-theme text-on-theme text-sm font-semibold">
@@ -662,7 +661,7 @@ export default function BulkStatsPage() {
               </span>
             )}
             {dirtyCount > 0 && <span className="text-theme font-medium">未保存の変更: {dirtyCount} 試合</span>}
-            {currentErrors.size > 0 && <span className="text-neg-t font-medium">⚠️ エラー: {currentErrors.size} セル</span>}
+            {currentErrors.size > 0 && <span className="text-neg-t font-medium">エラー: {currentErrors.size} セル</span>}
           </div>
 
           {/* 保存 */}
@@ -679,11 +678,11 @@ export default function BulkStatsPage() {
               type="button"
               onClick={undo}
               disabled={undoStack.length === 0}
-              className="text-sm border border-s2 rounded-lg px-4 py-2.5 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40"
+              className="text-sm border border-s2 rounded-lg px-4 min-h-12 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40"
             >
               ↶ 元に戻す
             </button>
-            <Link href="/games" className="text-sm text-sub2 hover:text-main transition-colors">
+            <Link href="/games" className="inline-flex items-center min-h-11 px-2 text-sm text-sub2 hover:text-main transition-colors">
               試合一覧へ
             </Link>
           </div>

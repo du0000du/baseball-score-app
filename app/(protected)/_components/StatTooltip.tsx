@@ -1,5 +1,6 @@
 'use client'
 
+import { Info } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { STAT_TOOLTIPS } from '@/app/lib/statTooltips'
 
@@ -41,10 +42,10 @@ export default function StatTooltip({ label }: { label: string }) {
         onMouseEnter={isTouch ? undefined : handleMouseEnter}
         onMouseLeave={isTouch ? undefined : () => setShow(false)}
         onClick={isTouch ? () => setShow(v => !v) : undefined}
-        className="text-sub2 hover:text-theme transition-colors text-xs leading-none"
+        className="tap-44 text-sub2 hover:text-theme transition-colors leading-none"
         aria-label={`${label}の説明`}
       >
-        ⓘ
+        <Info className="w-3.5 h-3.5" aria-hidden />
       </button>
       {/* デスクトップ: fixed位置ツールチップ（viewport クランプ済み） */}
       {!isTouch && show && tipPos && (
@@ -63,7 +64,7 @@ export default function StatTooltip({ label }: { label: string }) {
             onClick={() => setShow(false)}
           />
           <div className="fixed inset-x-0 bottom-0 z-50 bg-lv1 border-t border-s2 rounded-t-2xl p-6 shadow-2xl">
-            <div className="text-sm font-bold text-accent mb-2">{label}</div>
+            <div className="text-sm font-bold text-main mb-2">{label}</div>
             <p className="text-sm text-sub1 leading-relaxed">{tip}</p>
           </div>
         </>

@@ -18,9 +18,9 @@ const BAT_COLS: BatCol[] = [
   { label: '安打',   get: s => s.hits },
   { label: '二塁打', get: s => s.doubles },
   { label: '三塁打', get: s => s.triples },
-  { label: '本塁打', get: s => s.hrs, emphasis: true },
+  { label: '本塁打', get: s => s.hrs },
   { label: '塁打',   get: s => s.tb },
-  { label: '打点',   get: s => s.rbi, emphasis: true },
+  { label: '打点',   get: s => s.rbi },
   { label: '得点',   get: s => s.runs },
   { label: '盗塁',   get: s => s.sb },
   { label: '四球',   get: s => s.walks },
@@ -38,7 +38,7 @@ type PitCol = { label: string; get: (s: PitchingStats) => string | number; empha
 
 const PIT_COLS: PitCol[] = [
   { label: '登板',     get: s => s.games },
-  { label: '勝',       get: s => s.wins, emphasis: true },
+  { label: '勝',       get: s => s.wins },
   { label: '敗',       get: s => s.losses },
   { label: 'S',        get: s => s.saves },
   { label: 'H',        get: s => s.holds },
@@ -46,7 +46,7 @@ const PIT_COLS: PitCol[] = [
   { label: '投球回',   get: s => formatIP(s.innings_pitched) },
   { label: '被安打',   get: s => s.hits_allowed },
   { label: '被本塁打', get: s => s.home_runs_allowed },
-  { label: '奪三振',   get: s => s.strikeouts, emphasis: true },
+  { label: '奪三振',   get: s => s.strikeouts },
   { label: '与四球',   get: s => s.walks },
   { label: '与死球',   get: s => s.hit_batsmen },
   { label: '失点',     get: s => s.runs_allowed },
@@ -105,7 +105,7 @@ export function YearlyBattingTable({ data, onPickSeason }: { data: YearlyData; o
     <section className="bg-lv1 rounded-xl border border-s2 overflow-hidden">
       <div className="px-5 py-3 border-b border-s2 flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-sub1">年度別の打撃成績</h2>
-        <span className="text-[10px] text-sub2">横にスクロールできます</span>
+        <span className="text-xs text-sub2">横にスクロールできます</span>
       </div>
       <div className="overflow-x-auto">
         <table className="border-collapse w-full">
@@ -118,8 +118,8 @@ export function YearlyBattingTable({ data, onPickSeason }: { data: YearlyData; o
           <tbody>
             {data.batRows.map(row => (
               <tr key={row.season} className="hover:bg-lv2/60 transition-colors">
-                <td className={`${stickyTd} bg-lv1 text-accent`}>
-                  <button type="button" onClick={() => onPickSeason(row.season)} className="underline-offset-2 hover:underline">
+                <td className={`${stickyTd} !py-0 bg-lv1`}>
+                  <button type="button" onClick={() => onPickSeason(row.season)} className="min-h-11 w-full text-left text-theme underline underline-offset-4 decoration-theme/40">
                     {row.season}
                   </button>
                 </td>
@@ -129,9 +129,9 @@ export function YearlyBattingTable({ data, onPickSeason }: { data: YearlyData; o
               </tr>
             ))}
             <tr className="bg-theme/10 border-t-2 border-theme/40">
-              <td className={`${stickyTd} bg-lv1 text-theme`}>通算</td>
+              <td className={`${stickyTd} bg-lv1 text-main`}>通算</td>
               {BAT_COLS.map(c => (
-                <td key={c.label} className={`${td} font-bold text-theme`}>{c.get(data.careerBat, data.careerBatGames)}</td>
+                <td key={c.label} className={`${td} font-bold ${c.emphasis ? 'text-accent' : ''}`}>{c.get(data.careerBat, data.careerBatGames)}</td>
               ))}
             </tr>
           </tbody>
@@ -148,7 +148,7 @@ export function YearlyPitchingTable({ data }: { data: YearlyData }) {
     <section className="bg-lv1 rounded-xl border border-s2 overflow-hidden">
       <div className="px-5 py-3 border-b border-s2 flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-sub1">年度別の投手成績</h2>
-        <span className="text-[10px] text-sub2">横にスクロールできます</span>
+        <span className="text-xs text-sub2">横にスクロールできます</span>
       </div>
       <div className="overflow-x-auto">
         <table className="border-collapse w-full">
@@ -161,16 +161,16 @@ export function YearlyPitchingTable({ data }: { data: YearlyData }) {
           <tbody>
             {data.pitRows.map(row => (
               <tr key={row.season} className="hover:bg-lv2/60 transition-colors">
-                <td className={`${stickyTd} bg-lv1 text-accent`}>{row.season}</td>
+                <td className={`${stickyTd} bg-lv1 text-main`}>{row.season}</td>
                 {PIT_COLS.map(c => (
                   <td key={c.label} className={`${td} ${c.emphasis ? 'font-semibold text-accent' : ''}`}>{c.get(row.stats)}</td>
                 ))}
               </tr>
             ))}
             <tr className="bg-theme/10 border-t-2 border-theme/40">
-              <td className={`${stickyTd} bg-lv1 text-theme`}>通算</td>
+              <td className={`${stickyTd} bg-lv1 text-main`}>通算</td>
               {PIT_COLS.map(c => (
-                <td key={c.label} className={`${td} font-bold text-theme`}>{c.get(data.careerPit)}</td>
+                <td key={c.label} className={`${td} font-bold ${c.emphasis ? 'text-accent' : ''}`}>{c.get(data.careerPit)}</td>
               ))}
             </tr>
           </tbody>
@@ -196,7 +196,7 @@ export function YearlyTeamRecord({ data }: { data: YearlyData }) {
           const winPct = total > 0 ? (w / total) * 100 : 0
           return (
             <div key={row.season} className="px-5 py-3 flex items-center gap-4">
-              <span className="text-sm font-semibold text-accent w-14 shrink-0">{row.season}</span>
+              <span className="text-sm font-semibold text-main w-14 shrink-0">{row.season}</span>
               <div className="flex-1 min-w-0">
                 <div className="h-2 rounded-full bg-lv2 overflow-hidden flex">
                   <div className="h-full bg-pos-t/70" style={{ width: `${winPct}%` }} />

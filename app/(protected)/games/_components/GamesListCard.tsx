@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CircleDot, ListChecks, MoreVertical, Pencil, Trash2, UserX } from 'lucide-react'
+import { CircleDot, ListChecks, MoreVertical, NotebookPen, Pencil, Trash2, UserX } from 'lucide-react'
 import { FIELDING_POSITIONS, type AtBat, type FieldingPosition, type PitchingStat } from '@/lib/supabase/types'
 import { formatIP } from '@/lib/stats'
 import { gameStatus } from '@/lib/game-status'
@@ -68,7 +68,7 @@ function topFieldingPosition(atBats: AtBat[]): FieldingPosition | null {
 
 function pitchingSummaryStr(ps: PitchingStat | undefined): string | null {
   if (!ps) return null
-  return `⚾ ${formatIP(ps.innings_pitched)}回 ${ps.strikeouts}K ${ps.earned_runs}自責`
+  return `投手 ${formatIP(ps.innings_pitched)}回 ${ps.strikeouts}K ${ps.earned_runs}自責`
 }
 
 function sortedAtBats(atBats: AtBat[]): AtBat[] {
@@ -177,18 +177,19 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
             {/* 対戦相手（メイン） */}
             <div className="text-base font-semibold text-main truncate">vs {game.opponent}</div>
             {/* 日付・球場（サブ） */}
-            <div className="text-xs text-sub2 mt-0.5 truncate">
-              {formatDate(game.game_date)}
-              {game.stadium && <span>・{game.stadium}</span>}
-              {teamName && <span>・{teamName}</span>}
+            <div className="text-xs text-sub2 mt-0.5 line-clamp-2">
+              {/* U-11: 年は見出しにあるので月日だけ。短く大事なものを先に、長くなりやすい球場を最後に */}
+              {formatDate(game.game_date).replace(/^\d+年/, '')}
               {(order || posLabel) && <span>・{order ? `${order}番` : ''}{posLabel ? ` ${posLabel}` : ''}</span>}
+              {teamName && <span>・{teamName}</span>}
+              {game.stadium && <span>・{game.stadium}</span>}
             </div>
             {/* メタ情報（投手サマリ・メモ）。打順・守備は日付の行へ（U-3） */}
             {(pitch || memo) && (
               <div className="flex items-center gap-2 text-xs text-sub2 mt-1 min-w-0">
                 {pitch && <span className="shrink-0">{pitch}</span>}
                 {memo && (
-                  <span className="truncate flex items-center gap-1 min-w-0">📝 {memo}</span>
+                  <span className="flex items-center gap-1 min-w-0"><NotebookPen className="w-3.5 h-3.5 shrink-0" aria-hidden /><span className="truncate">{memo}</span></span>
                 )}
               </div>
             )}
@@ -210,10 +211,6 @@ export default function GamesListCard({ game, confirmId, deletingId, onConfirm, 
                     </span>
                   )
                 })
-              )}
-              {/* 投球入力済バッジ */}
-              {(game.pitching_stats?.length ?? 0) > 0 && (
-                <span className="text-xs text-sub2 ml-0.5" title="投球入力済">⚾</span>
               )}
             </div>
           </div>

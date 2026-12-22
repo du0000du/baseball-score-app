@@ -1,5 +1,7 @@
 'use client'
 
+import { TriangleAlert } from 'lucide-react'
+import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -579,9 +581,7 @@ export default function BulkNewPage() {
     <div className="max-w-6xl mx-auto">
       {/* ヘッダー */}
       <div className="flex items-center gap-3 mb-2">
-        <Link href="/games" className="text-sub2 hover:text-main transition-colors text-sm">
-          ← 試合一覧
-        </Link>
+        <BackLink />
         <h1 className="text-xl font-bold text-accent">複数試合をまとめて登録</h1>
       </div>
       <p className="text-sm text-sub2 mb-4">
@@ -590,40 +590,40 @@ export default function BulkNewPage() {
 
       {globalError && (
         <div className="mb-4 flex items-start gap-2 bg-neg/10 border border-neg/40 text-neg-t rounded-xl px-4 py-3 text-sm">
-          <span className="shrink-0 mt-0.5">⚠️</span>
+          <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
           <span>{globalError}</span>
         </div>
       )}
 
       {/* B-3: まとめて登録する試合の所属チーム（チームが2つ以上あるときだけ表示） */}
       <div className="mb-3 max-w-xs">
-        <TeamSelect teams={teams} value={teamId} onChange={setTeamId} label="登録するチーム" selectClassName="w-full border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme" />
+        <TeamSelect teams={teams} value={teamId} onChange={setTeamId} label="登録するチーム" selectClassName="w-full border border-s2 rounded-lg px-3 py-1.5 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme" />
       </div>
 
       {/* ツールバー */}
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <button type="button" onClick={addRows} disabled={rows.length >= MAX_ROWS}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40">
           ＋ {ADD_ROWS_STEP}行追加
         </button>
         <button type="button" onClick={insertRowsAbove}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors">
           選択行の上に挿入
         </button>
         <button type="button" onClick={deleteSelectedRows}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 hover:text-neg-t transition-colors">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 hover:text-neg-t transition-colors">
           選択行を削除
         </button>
         <button type="button" onClick={undo} disabled={undoStack.length === 0}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors disabled:opacity-40">
           ↶ 元に戻す
         </button>
         <button type="button" onClick={copyHeaderTemplate}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub1 hover:bg-lv2 transition-colors">
           見出し行をコピー
         </button>
         <button type="button" onClick={clearAll}
-          className="text-xs border border-s2 rounded-lg px-3 py-1.5 text-sub2 hover:bg-lv2 hover:text-neg-t transition-colors ml-auto">
+          className="text-xs min-h-11 lg:min-h-0 border border-s2 rounded-lg px-3 py-1.5 text-sub2 hover:bg-lv2 hover:text-neg-t transition-colors ml-auto">
           すべてクリア
         </button>
       </div>
@@ -642,7 +642,7 @@ export default function BulkNewPage() {
         <table className="border-collapse text-sm select-none w-full" style={{ minWidth: 900 }}>
           <thead className="sticky top-0 z-20">
             <tr>
-              <th className="sticky left-0 z-30 bg-lv2 border-b border-r border-s2 w-10 text-[10px] text-sub2 font-normal px-1 py-1.5">
+              <th className="sticky left-0 z-30 bg-lv2 border-b border-r border-s2 w-10 text-xs text-sub2 font-normal px-1 py-1.5">
                 #
               </th>
               {COLUMNS.map((col, c) => (
@@ -669,7 +669,7 @@ export default function BulkNewPage() {
                 <tr key={row.id} id={`bulk-row-${r}`}>
                   <td
                     onMouseDown={e => selectRow(r, e)}
-                    className={`sticky left-0 z-10 border-b border-r border-s2 text-[10px] text-center px-1 cursor-pointer transition-colors ${
+                    className={`sticky left-0 z-10 border-b border-r border-s2 text-xs text-center px-1 cursor-pointer transition-colors ${
                       rowSelected ? 'bg-theme/20 text-theme font-bold' : 'bg-lv2 text-sub2 hover:bg-s2'
                     }`}
                     title="クリックで行全体を選択"
@@ -765,7 +765,7 @@ export default function BulkNewPage() {
         <span>入力済み: <strong className="text-main">{activeCount}</strong> 件</span>
         <span>行数: {rows.length} / {MAX_ROWS}</span>
         {submitted && errorRowCount > 0 && (
-          <span className="text-neg-t font-medium">⚠️ エラー: {errorRowCount} 行</span>
+          <span className="text-neg-t font-medium">エラー: {errorRowCount} 行</span>
         )}
       </div>
 
@@ -807,7 +807,7 @@ export default function BulkNewPage() {
         >
           {loading ? '登録中...' : `${activeCount}件を登録する`}
         </button>
-        <Link href="/games" className="text-sm text-sub2 hover:text-main transition-colors">
+        <Link href="/games" className="inline-flex items-center min-h-11 px-2 text-sm text-sub2 hover:text-main transition-colors">
           キャンセル
         </Link>
       </div>
@@ -842,7 +842,7 @@ export default function BulkNewPage() {
 
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="bg-lv1 border border-s2 rounded px-1 py-0.5 text-[10px] font-mono text-sub1">
+    <kbd className="bg-lv1 border border-s2 rounded px-1 py-0.5 text-xs font-mono text-sub1">
       {children}
     </kbd>
   )

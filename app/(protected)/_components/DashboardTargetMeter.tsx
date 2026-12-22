@@ -46,7 +46,7 @@ export default function DashboardTargetMeter({ currentAvg, embedded = false }: P
       <div className="flex items-center justify-between text-xs text-sub2">
         <span>現在: <span className="font-semibold text-main">{fmtAvg(currentAvg)}</span></span>
         {reached ? (
-          <span className="text-pos-t font-semibold">🎯 目標達成！</span>
+          <span className="text-pos-t font-semibold">目標達成！</span>
         ) : (
           <span>あと <span className="font-semibold text-main">{fmtAvg(targetAvg - currentAvg)}</span></span>
         )}

@@ -1,3 +1,4 @@
+import RecordIcon from '@/app/(protected)/_components/ui/RecordIcon'
 import { gameStatus } from '@/lib/game-status'
 import type { Metadata } from 'next'
 import Link from 'next/link'
@@ -170,10 +171,10 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
 
   const card = "bg-lv1 rounded-xl shadow-sm border border-s2"
   const sectionTitle = "text-sm font-semibold text-sub1 uppercase tracking-wide"
-  const bigStat = "text-xl font-bold text-accent truncate tabular-nums"
+  const bigStat = "text-xl font-bold text-main truncate tabular-nums"
   const subLabel = "text-xs text-sub2 mt-1"
   const smallVal = "text-xs font-semibold text-main"
-  const smallLabel = "text-[10px] text-sub2"
+  const smallLabel = "text-xs text-sub2"
   const divider = "border-t border-s2"
 
   // 達成トーストは全チーム合計の成績だけで判定する（チーム内の成績で「初達成」と誤表示しないため）
@@ -194,7 +195,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
       }).filter(r => r.games > 0)
     : []
   const BADGE_LABELS: Record<string, string> = Object.fromEntries(
-    BADGES.map(b => [b.id, `${b.emoji} ${b.label}`])
+    BADGES.map(b => [b.id, b.label])
   )
 
   // ────────────────────────────────────────────────
@@ -299,7 +300,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                     <li key={g.id}>
                       <Link href={`/games/${g.id}`} className={`flex flex-col items-center justify-center min-h-14 rounded-lg ${tone}`}>
                         <span className="text-sm font-bold tabular-nums">{`${gs.hits}-${gs.ab}`}</span>
-                        <span className="text-[11px] opacity-80 tabular-nums">{formatDate(g.game_date)}</span>
+                        <span className="text-xs opacity-80 tabular-nums">{formatDate(g.game_date)}</span>
                       </Link>
                     </li>
                   )
@@ -315,7 +316,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
               <BarChart3 className="w-5 h-5 text-theme shrink-0" aria-hidden />
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-semibold text-main">成績で詳しく見る</span>
-                <span className="block text-xs text-sub2 truncate">出塁率・長打率・安打の内訳・実績バッジ・チーム別</span>
+                <span className="block text-xs text-sub2 truncate">出塁率・長打率・年度別・実績など</span>
               </span>
               <ChevronRight className="w-4 h-4 text-sub2 shrink-0" aria-hidden />
             </Link>
@@ -330,14 +331,14 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                   <div>
                     <div className="flex items-baseline justify-between gap-2 mb-2">
                       <h3 className="text-xs font-semibold text-sub1">次のマイルストーン</h3>
-                      <span className="text-[11px] text-sub2">{displayYear}年の成績から</span>
+                      <span className="text-xs text-sub2">{displayYear}年の成績から</span>
                     </div>
                     <div className="space-y-3">
                       {nextMilestones.map(m => (
                         <div key={m.id}>
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="shrink-0">{m.emoji}</span>
+                              <RecordIcon name={m.icon} className="w-4 h-4 text-sub1" />
                               <span className="text-sm text-main font-medium truncate">{m.label}</span>
                             </div>
                             <span className="text-sm font-bold text-theme shrink-0 tabular-nums">{m.remainingText}</span>
@@ -345,7 +346,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                           <div className="h-1.5 rounded-full bg-lv2 overflow-hidden">
                             <div className="h-full rounded-full bg-theme" style={{ width: `${Math.round(m.progress * 100)}%` }} />
                           </div>
-                          {m.hint && <p className="text-[11px] text-sub2 mt-1">{m.hint}</p>}
+                          {m.hint && <p className="text-xs text-sub2 mt-1">{m.hint}</p>}
                         </div>
                       ))}
                     </div>
@@ -357,12 +358,12 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                   <div>
                     <div className="flex items-baseline justify-between gap-2 mb-2">
                       <h3 className="text-xs font-semibold text-sub1">狙える記録</h3>
-                      {recentPace && <span className="text-[11px] text-sub2">直近{recentPace.games}試合のペースから</span>}
+                      {recentPace && <span className="text-xs text-sub2">直近{recentPace.games}試合のペースから</span>}
                     </div>
                     <div className="space-y-2">
                       {recommendations.map(r => (
                         <div key={r.id} className="flex items-start gap-2.5 rounded-lg bg-lv2 px-3 py-2.5">
-                          <span className="text-lg leading-none shrink-0 mt-0.5">{r.emoji}</span>
+                          <RecordIcon name={r.icon} className="w-5 h-5 mt-0.5 text-sub1" />
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-main">{r.title}</p>
                             <p className="text-xs text-sub1 mt-0.5 leading-relaxed">{r.detail}</p>
@@ -381,14 +382,14 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                   <div>
                     <div className="flex items-baseline justify-between gap-2 mb-2">
                       <h3 className="text-xs font-semibold text-sub1">シーズンベストとの比較</h3>
-                      <span className="text-[11px] text-sub2">{hasPastSeason ? `${displayYear}年 vs 歴代最高` : '今季が初シーズン'}</span>
+                      <span className="text-xs text-sub2">{hasPastSeason ? `${displayYear}年 vs 歴代最高` : '今季が初シーズン'}</span>
                     </div>
                     <div className="space-y-1">
                       <div className="grid grid-cols-[1fr_auto_auto_auto] gap-2 items-center pb-1.5 border-b border-s2">
-                        <span className="text-[11px] text-sub2">指標</span>
-                        <span className="text-[11px] text-sub2 w-12 text-right">今季</span>
-                        <span className="text-[11px] text-sub2 w-14 text-right">ベスト</span>
-                        <span className="text-[11px] text-sub2 w-12 text-right">差</span>
+                        <span className="text-xs text-sub2">指標</span>
+                        <span className="text-xs text-sub2 w-12 text-right">今季</span>
+                        <span className="text-xs text-sub2 w-14 text-right">ベスト</span>
+                        <span className="text-xs text-sub2 w-12 text-right">差</span>
                       </div>
                       {seasonBests.map(b => {
                         const diff = b.current !== null && b.best !== null ? b.current - b.best : null
@@ -406,7 +407,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                             <span className="text-xs text-sub1 w-14 text-right tabular-nums">
                               {fmtByKind(b.kind, b.best)}
                               {b.bestSeason !== null && !b.isCurrentBest && (
-                                <span className="text-[10px] text-sub2 block leading-none">{b.bestSeason}年</span>
+                                <span className="text-xs text-sub2 block leading-none">{b.bestSeason}年</span>
                               )}
                             </span>
                             <span className={`text-xs w-12 text-right tabular-nums ${diffClassName}`}>{diffText}</span>
@@ -414,7 +415,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         )
                       })}
                     </div>
-                    <p className="text-[11px] text-sub2 mt-2">打率とOPSは20打席以上のシーズンのみを比較対象にしています</p>
+                    <p className="text-xs text-sub2 mt-2">打率とOPSは20打席以上のシーズンのみを比較対象にしています</p>
                   </div>
                 )}
 
@@ -433,7 +434,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs text-sub1">1試合最多安打</span>
                           <span className="text-xs text-main">
-                            <span className="font-bold text-base text-accent mr-1">{careerBests.mostHitsInGame.value}</span>本
+                            <span className="font-bold text-base text-main mr-1">{careerBests.mostHitsInGame.value}</span>本
                             <span className="text-sub2 ml-1.5">{formatDate(careerBests.mostHitsInGame.date)} vs {careerBests.mostHitsInGame.opponent}</span>
                           </span>
                         </div>
@@ -442,7 +443,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs text-sub1">1試合最多打点</span>
                           <span className="text-xs text-main">
-                            <span className="font-bold text-base text-accent mr-1">{careerBests.mostRbiInGame.value}</span>打点
+                            <span className="font-bold text-base text-main mr-1">{careerBests.mostRbiInGame.value}</span>打点
                             <span className="text-sub2 ml-1.5">{formatDate(careerBests.mostRbiInGame.date)} vs {careerBests.mostRbiInGame.opponent}</span>
                           </span>
                         </div>
@@ -451,7 +452,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs text-sub1">最長連続試合安打</span>
                           <span className="text-xs text-main">
-                            <span className="font-bold text-base text-accent mr-1">{careerBests.longestHitStreak}</span>試合
+                            <span className="font-bold text-base text-main mr-1">{careerBests.longestHitStreak}</span>試合
                             {careerBests.currentHitStreak === careerBests.longestHitStreak && (
                               <span className="text-pos-t ml-1.5 font-semibold">更新中</span>
                             )}

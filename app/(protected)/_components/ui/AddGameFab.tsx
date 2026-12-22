@@ -1,24 +1,23 @@
 'use client'
 
 // U-2: 「＋ 試合を登録」の浮動ボタン（FAB）
-// 全画面共通で右下に固定。入力中の画面（登録・編集・打席・投手・まとめて操作）と設定では出さない。
+// ホームと試合一覧で、右下に固定する。
 // スマホでは下部メニューの上、デスクトップでは右下に置く。
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Plus } from 'lucide-react'
 
-const HIDDEN = [
-  /^\/games\/new/,
-  /^\/games\/bulk-/,
-  /^\/games\/[^/]+\/(edit|at-bats|pitching)/,
-  /^\/settings/,
-]
+// U-11: 試合を探す・始める画面だけに出す。試合詳細や成績では、読みたい数字に重なっていた
+const SHOWN = ['/dashboard', '/games']
 
 export default function AddGameFab() {
   const pathname = usePathname() ?? ''
-  if (HIDDEN.some(re => re.test(pathname))) return null
+  if (!SHOWN.includes(pathname)) return null
 
   return (
+    <>
+    {/* 最後の行がボタンに隠れないための余白 */}
+    <div className="h-16 lg:h-20" aria-hidden />
     <Link
       href="/games/new"
       aria-label="試合を登録"
@@ -27,5 +26,6 @@ export default function AddGameFab() {
       <Plus className="w-6 h-6" aria-hidden />
       <span className="text-sm font-semibold">試合を登録</span>
     </Link>
+    </>
   )
 }

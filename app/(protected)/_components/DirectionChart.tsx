@@ -128,7 +128,7 @@ function DirectionChart({ atBats }: Props) {
               setMode(value)
               ;(e.currentTarget as HTMLButtonElement).blur()
             }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+            className={`px-3 min-h-11 text-xs font-medium rounded-lg border transition-colors ${
               mode === value
                 ? 'bg-theme text-on-theme border-theme'
                 : 'bg-lv2 border-s2 text-sub2 hover:text-main'
@@ -172,13 +172,13 @@ function DirectionChart({ atBats }: Props) {
               {sectors.map(({ dir, start, end }) => {
                 const pct = ofPct(dir)
                 const { text } = getColor(mode, pct)
-                const { x, y } = midPt(CX, CY, R * 0.61, start, end)
+                const { x, y } = midPt(CX, CY, R * 0.7, start, end)
                 return (
                   <g key={dir}>
-                    <text x={x} y={y - 5} textAnchor="middle" fontSize="13" fontWeight="700" fill={text}>
+                    <text x={x} y={y - 5} textAnchor="middle" fontSize="17" fontWeight="700" fill={text}>
                       {pct.toFixed(0)}%
                     </text>
-                    <text x={x} y={y + 9} textAnchor="middle" fontSize="9.5" fill={text} opacity="0.9">
+                    <text x={x} y={y + 13} textAnchor="middle" fontSize="16" fill={text} opacity="0.9">
                       {OUTFIELD_SHORT[dir]}
                     </text>
                   </g>
@@ -230,22 +230,22 @@ function DirectionChart({ atBats }: Props) {
                 const { fill, text } = getColor(mode, pct)
                 return (
                   <g key={pos}>
-                    <circle cx={x} cy={y} r="22" fill={fill} fillOpacity="0.88"
+                    <circle cx={x} cy={y} r="25" fill={fill} fillOpacity="0.88"
                       stroke="var(--bg_lv1)" strokeWidth="1.5" />
-                    <text x={x} y={y - 2} textAnchor="middle" fontSize="9" fontWeight="700" fill={text}>
+                    <text x={x} y={y - 2} textAnchor="middle" fontSize="13" fontWeight="700" fill={text}>
                       {pct.toFixed(0)}%
                     </text>
-                    <text x={x} y={y + 9} textAnchor="middle" fontSize="8.5" fill={text}>
+                    <text x={x} y={y + 12} textAnchor="middle" fontSize="12" fill={text}>
                       {INFIELD_SHORT[pos]}
                     </text>
                   </g>
                 )
               })}
               {/* base labels */}
-              <text x="247" y="153" fontSize="8" fill="var(--sub_text_lv2)">一塁</text>
-              <text x="150" y="251" textAnchor="middle" fontSize="8" fill="var(--sub_text_lv2)">本塁</text>
-              <text x="150" y="51"  textAnchor="middle" fontSize="8" fill="var(--sub_text_lv2)">二塁</text>
-              <text x="53"  y="153" textAnchor="end"    fontSize="8" fill="var(--sub_text_lv2)">三塁</text>
+              <text x="250" y="153" fontSize="12" fill="var(--sub_text_lv2)">一塁</text>
+              <text x="150" y="251" textAnchor="middle" fontSize="12" fill="var(--sub_text_lv2)">本塁</text>
+              <text x="150" y="51"  textAnchor="middle" fontSize="12" fill="var(--sub_text_lv2)">二塁</text>
+              <text x="50"  y="153" textAnchor="end"    fontSize="12" fill="var(--sub_text_lv2)">三塁</text>
             </svg>
 
             {/* legend */}
