@@ -5,6 +5,9 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
+import { SaveError, LoadError, DraftRestored } from '@/app/(protected)/_components/ui/SaveNotice'
+import { getLocalUserId, newId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import {
   DIRECTION_LABELS,
   getAtBatLabel,
@@ -208,6 +211,24 @@ function CountSelector({
   )
 }
 
+const nextAtBatNumber = (list: AtBat[]) => Math.max(0, ...list.map(ab => ab.at_bat_number)) + 1
+const sortAtBats = (list: AtBat[]) => [...list].sort((a, b) => a.at_bat_number - b.at_bat_number)
+
+// U-8: 入力中の打席の下書き。id は端末で決めた打席の ID（再送しても同じ行になる）
+type AtBatDraft = {
+  id: string
+  editingId: string | null
+  battingOrder: number | null
+  resultType: ResultType | null
+  direction: Direction | null
+  fieldingPosition: FieldingPosition | null
+  rbiCount: number
+  isRun: boolean
+  stolenBaseCount: number
+  countBalls: number | null
+  countStrikes: number | null
+}
+
 export default function AtBatsPage() {
   const params = useParams()
   const gameId = params.id as string
@@ -229,6 +250,17 @@ export default function AtBatsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [movingId, setMovingId] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState('')
+  // U-8: 保存の失敗・下書き・削除の取り消し
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
+  const [listFailure, setListFailure] = useState<{ reason: SaveFailure; action: string; retry: () => void } | null>(null)
+  const [draftReady, setDraftReady] = useState(false)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const [undoAtBat, setUndoAtBat] = useState<AtBat | null>(null)
+  const newAtBatId = useRef<string | null>(null)
+  const userIdRef = useRef<string | null>(null)
+  const busyRef = useRef(false)
+  const draftKey = `at-bat:${gameId}`
 
   // 編集モード
   const [editingAtBatId, setEditingAtBatId] = useState<string | null>(null)
@@ -249,12 +281,19 @@ export default function AtBatsPage() {
   const [stolenBaseCount, setStolenBaseCount] = useState<number>(0)
 
   const fetchData = useCallback(async () => {
-    const [{ data: gameData }, { data: atBatsData }] = await Promise.all([
-      supabase.from('games').select('*').eq('id', gameId).single(),
-      supabase.from('at_bats').select('*').eq('game_id', gameId).order('at_bat_number'),
-    ])
-    setGame(gameData)
-    setAtBats(atBatsData ?? [])
+    try {
+      const [{ data: gameData }, { data: atBatsData }] = await safeLoad(Promise.all([
+        supabase.from('games').select('*').eq('id', gameId).single(),
+        supabase.from('at_bats').select('*').eq('game_id', gameId).order('at_bat_number'),
+      ]))
+      const who = await getLocalUserId(supabase)
+      userIdRef.current = who.userId
+      setGame(gameData)
+      setAtBats(atBatsData ?? [])
+      setLoadFailed(false)
+    } catch {
+      setLoadFailed(true)
+    }
     setLoading(false)
   }, [gameId, supabase])
 
@@ -295,6 +334,55 @@ export default function AtBatsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atBats])
 
+  // U-8: 最初の読み込みが終わったら、下書きを戻す（上の守備位置の引き継ぎより後に実行される）
+  useEffect(() => {
+    if (loading || loadFailed || draftReady) return
+    const d = userIdRef.current ? loadDraft<AtBatDraft>(draftKey, userIdRef.current) : null
+    // 新規の下書きと同じ ID がもう一覧にある = 返事だけ届かず、保存はできていた
+    const alreadySaved = !!d && !d.editingId && atBats.some(ab => ab.id === d.id)
+    // 編集中だった打席が消えている = 戻す先がない
+    const targetGone = !!d?.editingId && !atBats.some(ab => ab.id === d.editingId)
+    if (d && !alreadySaved && !targetGone) {
+      newAtBatId.current = d.id
+      setEditingAtBatId(d.editingId)
+      setBattingOrder(d.battingOrder)
+      setResultType(d.resultType)
+      setDirection(d.direction)
+      setFieldingPosition(d.fieldingPosition)
+      setRbiCount(d.rbiCount)
+      setIsRun(d.isRun)
+      setStolenBaseCount(d.stolenBaseCount)
+      setCountBalls(d.countBalls)
+      setCountStrikes(d.countStrikes)
+      setDraftRestored(true)
+    } else if (d) {
+      clearDraft(draftKey)
+    }
+    setDraftReady(true)
+  }, [loading, loadFailed, draftReady, atBats, draftKey])
+
+  // U-8: 入力が変わるたびに下書きを残す。結果を選ぶ前は残さない
+  useEffect(() => {
+    if (!draftReady || !userIdRef.current) return
+    if (!resultType) {
+      clearDraft(draftKey)
+      return
+    }
+    newAtBatId.current ??= newId()
+    saveDraft<AtBatDraft>(draftKey, userIdRef.current, {
+      id: newAtBatId.current, editingId: editingAtBatId, battingOrder, resultType, direction,
+      fieldingPosition, rbiCount, isRun, stolenBaseCount, countBalls, countStrikes,
+    })
+  }, [draftReady, draftKey, editingAtBatId, battingOrder, resultType, direction,
+      fieldingPosition, rbiCount, isRun, stolenBaseCount, countBalls, countStrikes])
+
+  // U-8: 「取り消す」は5秒で消す
+  useEffect(() => {
+    if (!undoAtBat) return
+    const t = setTimeout(() => setUndoAtBat(null), 5000)
+    return () => clearTimeout(t)
+  }, [undoAtBat])
+
   const resetForm = () => {
     setEditingAtBatId(null)
     setBattingOrder(() => {
@@ -310,6 +398,17 @@ export default function AtBatsPage() {
     setRbiCount(0)
     setIsRun(false)
     setStolenBaseCount(0)
+    setCountBalls(null)
+    setCountStrikes(null)
+    clearSaveState()
+  }
+
+  // U-8: 次の打席は新しい ID にする
+  const clearSaveState = () => {
+    newAtBatId.current = null
+    setSaveFailure(null)
+    setSubmitError('')
+    setDraftRestored(false)
   }
 
   const resetFormKeepOrder = () => {
@@ -322,6 +421,7 @@ export default function AtBatsPage() {
     setStolenBaseCount(0)
     setCountBalls(null)
     setCountStrikes(null)
+    clearSaveState()
   }
 
   const handleResultTypeChange = (rt: ResultType) => {
@@ -341,7 +441,7 @@ export default function AtBatsPage() {
     setStolenBaseCount(ab.stolen_base_count ?? (ab.is_stolen_base ? 1 : 0))
     setCountBalls(ab.count_balls ?? null)
     setCountStrikes(ab.count_strikes ?? null)
-    setSubmitError('')
+    clearSaveState()
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -354,13 +454,11 @@ export default function AtBatsPage() {
       setSubmitError('結果を選択してください')
       return
     }
+    if (busyRef.current) return
+    busyRef.current = true
     setSubmitError('')
+    setSaveFailure(null)
     setSubmitting(true)
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (!user) return
 
     const hitType =
       resultType === 'hit' ? 'single'
@@ -378,105 +476,121 @@ export default function AtBatsPage() {
                           resultType === 'foul_flyout'
     const directionValue = saveDirection ? direction : null
 
-    if (editingAtBatId) {
-      // 編集モード：UPDATE
-      const { error } = await supabase.from('at_bats').update({
-        batting_order: battingOrder,
-        result_type: resultType,
-        hit_type: hitType,
-        direction: directionValue,
-        fielding_position: fieldingPosition ?? null,
-        is_rbi: rbiCount > 0,
-        rbi_count: rbiCount,
-        is_run: isRun,
-        is_stolen_base: stolenBaseCount > 0,
-        stolen_base_count: stolenBaseCount,
-        is_error: resultType === 'error',
-        count_balls: countBalls,
-        count_strikes: countStrikes,
-      }).eq('id', editingAtBatId)
+    const values = {
+      batting_order: battingOrder,
+      result_type: resultType,
+      hit_type: hitType,
+      direction: directionValue,
+      fielding_position: fieldingPosition ?? null,
+      is_rbi: rbiCount > 0,
+      rbi_count: rbiCount,
+      is_run: isRun,
+      is_stolen_base: stolenBaseCount > 0,
+      stolen_base_count: stolenBaseCount,
+      is_error: resultType === 'error',
+      count_balls: countBalls,
+      count_strikes: countStrikes,
+    }
+    const id = editingAtBatId ?? (newAtBatId.current ??= newId())
 
-      if (error) {
-        setSubmitError('更新に失敗しました。もう一度お試しください。')
-        setSubmitting(false)
-        return
-      }
-    } else {
-      // 新規登録：INSERT
-      const { error } = await supabase.from('at_bats').insert({
-        game_id: gameId,
-        user_id: user.id,
-        at_bat_number: atBats.length + 1,
-        batting_order: battingOrder,
-        result_type: resultType,
-        hit_type: hitType,
-        direction: directionValue,
-        fielding_position: fieldingPosition ?? null,
-        is_rbi: rbiCount > 0,
-        rbi_count: rbiCount,
-        is_run: isRun,
-        is_stolen_base: stolenBaseCount > 0,
-        stolen_base_count: stolenBaseCount,
-        is_caught_stealing: false,
-        is_error: resultType === 'error',
-        input_method: 'manual',
-        count_balls: countBalls,
-        count_strikes: countStrikes,
-      })
-
-      if (error) {
-        setSubmitError('登録に失敗しました。もう一度お試しください。')
-        setSubmitting(false)
-        return
-      }
+    let savedRow: AtBat | null = null
+    const res = await safeWrite(supabase, async (userId, signal) => {
+      const q = editingAtBatId
+        ? supabase.from('at_bats').update(values).eq('id', id)
+        // U-8: 同じ ID で送り直すと上書きになる。1回目が実は届いていても2件にならず、直した内容が残る
+        : supabase.from('at_bats').upsert({
+            id,
+            game_id: gameId,
+            user_id: userId,
+            // 途中の打席を消した後でも重複しないよう、件数ではなく最大の番号から決める
+            at_bat_number: nextAtBatNumber(atBats),
+            ...values,
+            is_caught_stealing: false,
+            input_method: 'manual',
+          })
+      const r = await q.select().abortSignal(signal).single()
+      savedRow = r.data as AtBat | null
+      return r
+    })
+    busyRef.current = false
+    if (!res.ok) {
+      setSubmitting(false)
+      setSaveFailure(res.reason)
+      return
+    }
+    // 保存された行をそのまま一覧に入れる（直後に電波が切れても、一覧と次の打席番号がずれない）
+    if (savedRow) {
+      const row: AtBat = savedRow
+      setAtBats(prev => sortAtBats([...prev.filter(ab => ab.id !== row.id), row]))
     }
 
+    clearDraft(draftKey)
     resetFormKeepOrder()
     setSubmitting(false)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
     setSavedFlash(true)
     setTimeout(() => setSavedFlash(false), 800)
-    fetchData()
   }
 
-  const handleDeleteAtBat = async (id: string) => {
-    setDeletingId(id)
-    await supabase.from('at_bats').delete().eq('id', id)
+  const handleDeleteAtBat = async (target: AtBat) => {
+    setDeletingId(target.id)
+    setListFailure(null)
+    const res = await safeWrite(supabase, (_uid, signal) =>
+      supabase.from('at_bats').delete().eq('id', target.id).abortSignal(signal))
     setDeletingId(null)
-    if (editingAtBatId === id) resetForm()
-    fetchData()
+    if (!res.ok) {
+      setListFailure({ reason: res.reason, action: '削除', retry: () => handleDeleteAtBat(target) })
+      return
+    }
+    if (editingAtBatId === target.id) resetForm()
+    setAtBats(prev => prev.filter(ab => ab.id !== target.id))
+    setUndoAtBat(target)
   }
 
-  // M6-4: 打席並び替え（↑/↓で隣接レコードの at_bat_number を入れ替え）
-  const handleMoveUp = async (index: number) => {
-    if (index === 0) return
-    const cur = atBats[index]
-    const prev = atBats[index - 1]
-    setMovingId(cur.id)
-    await Promise.all([
-      supabase.from('at_bats').update({ at_bat_number: prev.at_bat_number }).eq('id', cur.id),
-      supabase.from('at_bats').update({ at_bat_number: cur.at_bat_number }).eq('id', prev.id),
-    ])
-    setMovingId(null)
-    fetchData()
+  // U-8: 削除した打席を同じ ID・番号で戻す。その番号をもう使っていたら最後に付ける
+  const handleUndoDelete = async (target: AtBat) => {
+    setUndoAtBat(null)
+    setListFailure(null)
+    const taken = atBats.some(ab => ab.at_bat_number === target.at_bat_number)
+    const row = taken ? { ...target, at_bat_number: nextAtBatNumber(atBats) } : target
+    const res = await safeWrite(supabase, (_uid, signal) =>
+      supabase.from('at_bats').upsert(row).abortSignal(signal))
+    if (!res.ok) {
+      setListFailure({ reason: res.reason, action: '削除の取り消し', retry: () => handleUndoDelete(target) })
+      return
+    }
+    setAtBats(prev => sortAtBats([...prev, row]))
   }
 
-  const handleMoveDown = async (index: number) => {
-    if (index === atBats.length - 1) return
+  // M6-4: 打席並び替え。U-8: 2件を1回の通信でまとめて更新し、片方だけ入れ替わるのを防ぐ
+  const handleMove = async (index: number, delta: -1 | 1) => {
     const cur = atBats[index]
-    const next = atBats[index + 1]
+    const other = atBats[index + delta]
+    if (!cur || !other) return
     setMovingId(cur.id)
-    await Promise.all([
-      supabase.from('at_bats').update({ at_bat_number: next.at_bat_number }).eq('id', cur.id),
-      supabase.from('at_bats').update({ at_bat_number: cur.at_bat_number }).eq('id', next.id),
-    ])
+    setListFailure(null)
+    const swapped = [
+      { ...cur, at_bat_number: other.at_bat_number },
+      { ...other, at_bat_number: cur.at_bat_number },
+    ]
+    const res = await safeWrite(supabase, (_uid, signal) =>
+      supabase.from('at_bats').upsert(swapped).abortSignal(signal))
     setMovingId(null)
-    fetchData()
+    if (!res.ok) {
+      setListFailure({ reason: res.reason, action: '並び替え', retry: () => handleMove(index, delta) })
+      return
+    }
+    setAtBats(prev => sortAtBats(prev.map(ab => swapped.find(x => x.id === ab.id) ?? ab)))
   }
 
   if (loading) {
     return <div className="min-h-[520px] flex items-center justify-center text-sub2">読み込み中...</div>
+  }
+
+  // すでに表示できているときの再読み込みの失敗では、入力中の画面を消さない
+  if (loadFailed && !game) {
+    return <LoadError onRetry={() => { setLoading(true); fetchData() }} />
   }
 
   if (!game) {
@@ -552,7 +666,7 @@ export default function AtBatsPage() {
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
-              打席 #{atBats.find(ab => ab.id === editingAtBatId)?.at_bat_number} を編集中
+              打席 #{atBats.findIndex(ab => ab.id === editingAtBatId) + 1} を編集中
             </h2>
             <button
               type="button"
@@ -580,6 +694,10 @@ export default function AtBatsPage() {
               </button>
             )}
           </div>
+        )}
+
+        {draftRestored && (
+          <DraftRestored onDiscard={() => { clearDraft(draftKey); resetForm() }} />
         )}
 
         {submitError && (
@@ -1016,7 +1134,11 @@ export default function AtBatsPage() {
         </div>
 
         {/* U-5: 記録ボタンは画面下に固定（長いフォームでも手元で押せる） */}
-        <div className={`flex gap-3 ${STICKY_ACTIONS}`}>
+        <div className={`space-y-2 ${STICKY_ACTIONS}`}>
+          {saveFailure && (
+            <SaveError reason={saveFailure} onRetry={handleSubmit} retrying={submitting} hasDraft />
+          )}
+          <div className="flex gap-3">
           {editingAtBatId && (
             <button
               type="button"
@@ -1042,8 +1164,15 @@ export default function AtBatsPage() {
               ? '打席入力完了 ✓'
               : (editingAtBatId ? '打席を更新する' : '打席を記録する')}
           </button>
+          </div>
         </div>
       </div>
+
+      {/* U-8: 削除・並び替えの失敗 */}
+      {listFailure && (
+        <SaveError reason={listFailure.reason} action={listFailure.action} onRetry={listFailure.retry}
+          retrying={!!deletingId || !!movingId} keepsInput={false} />
+      )}
 
       {/* 打席一覧 */}
       {atBats.length > 0 && (
@@ -1073,24 +1202,24 @@ export default function AtBatsPage() {
                   {/* M6-4: ↑/↓ 並び替えボタン */}
                   <div className="flex flex-col gap-0.5 shrink-0 mr-1.5">
                     <button
-                      onClick={() => handleMoveUp(index)}
+                      onClick={() => handleMove(index, -1)}
                       disabled={index === 0 || !!movingId || !!deletingId}
-                      aria-label={`打席 #${ab.at_bat_number} を上へ移動`}
+                      aria-label={`打席 #${index + 1} を上へ移動`}
                       className="w-5 h-5 flex items-center justify-center text-sub2 hover:text-main disabled:opacity-20 transition-colors leading-none"
                     >
                       ▲
                     </button>
                     <button
-                      onClick={() => handleMoveDown(index)}
+                      onClick={() => handleMove(index, 1)}
                       disabled={index === atBats.length - 1 || !!movingId || !!deletingId}
-                      aria-label={`打席 #${ab.at_bat_number} を下へ移動`}
+                      aria-label={`打席 #${index + 1} を下へ移動`}
                       className="w-5 h-5 flex items-center justify-center text-sub2 hover:text-main disabled:opacity-20 transition-colors leading-none"
                     >
                       ▼
                     </button>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
-                    <span className="text-xs text-sub2 w-7 shrink-0">#{ab.at_bat_number}</span>
+                    <span className="text-xs text-sub2 w-7 shrink-0">#{index + 1}</span>
                     <span className="text-xs bg-theme/15 text-accent px-1.5 py-0.5 rounded font-medium shrink-0">
                       {ab.batting_order}番
                     </span>
@@ -1127,16 +1256,16 @@ export default function AtBatsPage() {
                     <button
                       onClick={() => handleEditAtBat(ab)}
                       disabled={!!deletingId || !!movingId}
-                      aria-label={`打席 #${ab.at_bat_number} を編集`}
+                      aria-label={`打席 #${index + 1} を編集`}
                       className="text-theme/60 hover:text-theme transition-colors text-xs disabled:opacity-50"
                     >
                       編集
                     </button>
                     <span className="text-s2">|</span>
                     <button
-                      onClick={() => handleDeleteAtBat(ab.id)}
+                      onClick={() => handleDeleteAtBat(ab)}
                       disabled={deletingId === ab.id || !!movingId}
-                      aria-label={`打席 #${ab.at_bat_number} を削除`}
+                      aria-label={`打席 #${index + 1} を削除`}
                       className="text-neg-t hover:opacity-80 transition-opacity text-xs disabled:opacity-50"
                     >
                       {deletingId === ab.id ? '削除中' : '削除'}
@@ -1163,6 +1292,16 @@ export default function AtBatsPage() {
           </Link>
         </div>
       </div>
+
+      {/* U-8: 削除の取り消し（5秒間） */}
+      {undoAtBat && (
+        <div role="status" className="fixed bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-28 left-1/2 -translate-x-1/2 bg-main text-lv1 text-sm pl-4 pr-1 rounded-xl shadow-lg z-50 whitespace-nowrap flex items-center gap-2">
+          打席を削除しました
+          <button type="button" onClick={() => handleUndoDelete(undoAtBat)} className="btn min-h-11 px-3 font-semibold underline">
+            取り消す
+          </button>
+        </div>
+      )}
 
       {/* 保存トースト */}
       {savedFlash && (

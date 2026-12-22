@@ -4,6 +4,8 @@ import { useEffect, useState, useRef, useContext } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { signOutAndClear } from '@/lib/sign-out'
+import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { getLocalUserId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
@@ -30,27 +32,34 @@ export default function SettingsPage() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState('')
   const [name, setName] = useState('')
   const [userId, setUserId] = useState<string | null>(null)
   const [position, setPosition] = useState('')
   const [availableSeasons, setAvailableSeasons] = useState<number[]>([])
   const [defaultSeason, setDefaultSeason] = useState<number>(currentYear)
   const [seasonSaved, setSeasonSaved] = useState(false)
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [targetError, setTargetError] = useState(false)
   const [targetAvg, setTargetAvg] = useState('')
   const [targetSaved, setTargetSaved] = useState(false)
 
   useEffect(() => {
     const load = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      setUserId(user.id)
+      // U-8: 読み込めなかったときに空のプロフィールを出さない（そのまま保存すると名前が消えるため）
+      const who = await getLocalUserId(supabase)
+      if (!who.userId) { setLoadFailed(true); setLoading(false); return }
+      const uid = who.userId
       // PERF-7: プロフィールとシーズン一覧は依存関係がないので並列化
-      const [{ data }, { data: gamesData }] = await Promise.all([
-        supabase.from('users').select('*').eq('id', user.id).single(),
-        supabase.from('games').select('season').eq('user_id', user.id),
-      ])
+      const loaded = await safeLoad(Promise.all([
+        supabase.from('users').select('*').eq('id', uid).single(),
+        supabase.from('games').select('season').eq('user_id', uid),
+      ])).catch(() => null)
+      setLoadFailed(!loaded)
+      if (!loaded) { setLoading(false); return }
+      setUserId(uid)
+      const [{ data }, { data: gamesData }] = loaded
       if (data) {
         const profile = data as User
         setName(profile.name ?? '')
@@ -73,7 +82,7 @@ export default function SettingsPage() {
       setLoading(false)
     }
     load()
-  }, [supabase, currentYear])
+  }, [supabase, currentYear, reloadKey])
 
   const handleLogout = async () => {
     setLoggingOut(true)
@@ -83,17 +92,15 @@ export default function SettingsPage() {
 
   const handleSave = async () => {
     setSaving(true)
-    setError('')
+    setSaveFailure(null)
     setSaved(false)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
-    const { error: err } = await supabase.from('users').upsert({
-      id: user.id,
+    const res = await safeWrite(supabase, (uid, signal) => supabase.from('users').upsert({
+      id: uid,
       name: name.trim() || null,
       position: position.trim() || null,
-    })
-    if (err) {
-      setError('保存に失敗しました: ' + err.message)
+    }).abortSignal(signal))
+    if (!res.ok) {
+      setSaveFailure(res.reason)
     } else {
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
@@ -107,6 +114,10 @@ export default function SettingsPage() {
         読み込み中...
       </div>
     )
+  }
+
+  if (loadFailed) {
+    return <LoadError onRetry={() => { setLoading(true); setReloadKey(k => k + 1) }} />
   }
 
   const inputClass = "w-full min-h-11 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme"
@@ -201,7 +212,7 @@ export default function SettingsPage() {
               <input id="profile-position" type="text" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="例: 外野手" className={inputClass} />
             </div>
           </div>
-          {error && <p className="text-sm text-neg-t">{error}</p>}
+          {saveFailure && <SaveError reason={saveFailure} onRetry={handleSave} retrying={saving} />}
           <div className="flex items-center justify-end gap-3">
             {saved && savedNote('保存しました')}
             <button
