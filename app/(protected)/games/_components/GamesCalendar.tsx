@@ -3,7 +3,6 @@
 import { todayJst } from '@/lib/date'
 import React, { useState } from 'react'
 import Link from 'next/link'
-import type { AtBat } from '@/lib/supabase/types'
 
 interface GameForCalendar {
   id: string
@@ -12,7 +11,6 @@ interface GameForCalendar {
   result: 'win' | 'loss' | 'draw'
   score_us: number
   score_them: number
-  at_bats: AtBat[]
 }
 
 interface Props {

@@ -71,6 +71,8 @@ export interface Game {
   score_them: number
   stadium: string | null
   notes: string | null
+  /** 「出場なし」を付けた試合（U-10 / migration 013） */
+  did_not_play: boolean
   season: number
   created_at: string
 }

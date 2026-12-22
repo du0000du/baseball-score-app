@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { AtBat, Direction, FieldingPosition, Game, ResultType } from '@/lib/supabase/types'
 import { getLocalUserId, newId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { fetchAdjacentGames } from '@/lib/adjacent-games'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 import { RULES, isDirectionAllowed } from './_constants'
@@ -82,7 +83,7 @@ export function useAtBatEntry(gameId: string) {
   // U-8: 保存の失敗・下書き・削除の取り消し
   const [loadFailed, setLoadFailed] = useState(false)
   const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
-  const [listFailure, setListFailure] = useState<{ reason: SaveFailure; action: string; retry: () => void } | null>(null)
+  const [listFailure, setListFailure] = useState<{ reason: SaveFailure; action: string; retry?: () => void } | null>(null)
   const [draftReady, setDraftReady] = useState(false)
   const [draftRestored, setDraftRestored] = useState(false)
   const [undoAtBat, setUndoAtBat] = useState<AtBat | null>(null)
@@ -144,24 +145,8 @@ export function useAtBatEntry(gameId: string) {
   // 前後ゲームナビ取得（game がロードされた後に一度だけ）
   useEffect(() => {
     if (!game) return
-    const fetchNavGames = async () => {
-      const [{ data: prev }, { data: next }] = await Promise.all([
-        supabase.from('games').select('id, game_date, opponent')
-          .lt('game_date', game.game_date)
-          .order('game_date', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase.from('games').select('id, game_date, opponent')
-          .gt('game_date', game.game_date)
-          .order('game_date', { ascending: true })
-          .limit(1)
-          .maybeSingle(),
-      ])
-      setPrevGame(prev as NavGame ?? null)
-      setNextGame(next as NavGame ?? null)
-    }
-    fetchNavGames()
-  }, [game?.game_date, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
+    fetchAdjacentGames(supabase, game).then(({ prev, next }) => { setPrevGame(prev); setNextGame(next) })
+  }, [game?.id, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // U-8: 最初の読み込みが終わったら、下書きを戻す
   useEffect(() => {
@@ -352,6 +337,18 @@ export function useAtBatEntry(gameId: string) {
     setTimeout(() => setSavedFlash(false), 1200)
   }
 
+  // U-10: 「出場なし」を付ける（打席がまだない試合だけ）
+  const [markingAbsent, setMarkingAbsent] = useState(false)
+  const markDidNotPlay = async (): Promise<boolean> => {
+    setMarkingAbsent(true)
+    setListFailure(null)
+    const res = await safeWrite(supabase, (uid, signal) =>
+      supabase.from('games').update({ did_not_play: true }).eq('id', gameId).eq('user_id', uid).abortSignal(signal))
+    setMarkingAbsent(false)
+    if (!res.ok) setListFailure({ reason: res.reason, action: '「出場なし」を記録' })
+    return res.ok
+  }
+
   const handleDeleteAtBat = async (target: AtBat) => {
     setDeletingId(target.id)
     setListFailure(null)
@@ -414,7 +411,7 @@ export function useAtBatEntry(gameId: string) {
     submitting, savedFlash, saveFailure, handleSubmit, resetForm, draftRestored, discardDraft,
     // 記録済みの打席
     handleEditAtBat, handleDeleteAtBat, handleUndoDelete, handleMove,
-    deletingId, movingId, listFailure, undoAtBat,
+    deletingId, movingId, listFailure, undoAtBat, markingAbsent, markDidNotPlay,
   }
 }
 
