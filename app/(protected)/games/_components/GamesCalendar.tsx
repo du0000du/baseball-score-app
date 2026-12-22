@@ -1,5 +1,6 @@
 'use client'
 
+import { todayJst } from '@/lib/date'
 import React, { useState } from 'react'
 import Link from 'next/link'
 import type { AtBat } from '@/lib/supabase/types'
@@ -29,6 +30,7 @@ function getFirstDayOfMonth(year: number, month: number) {
 export default function GamesCalendar({ games }: Props) {
   // 表示対象の月を求める（最新試合の年月、なければ今月）
   const today = new Date()
+  const todayStr = todayJst()
   const latestDate = games.length > 0
     ? new Date(games[0].game_date)
     : today
@@ -92,7 +94,7 @@ export default function GamesCalendar({ games }: Props) {
           const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
           const dayGames = gameByDate.get(dateStr) ?? []
           const colIndex = (firstDay + i) % 7
-          const isToday = dateStr === today.toISOString().split('T')[0]
+          const isToday = dateStr === todayStr
 
           return (
             <div

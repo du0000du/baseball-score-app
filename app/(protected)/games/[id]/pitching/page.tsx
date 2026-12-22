@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
+import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { Game, PitchingStat, PitchingResult } from '@/lib/supabase/types'
 import { formatIP } from '@/lib/stats'
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
@@ -31,7 +33,10 @@ export default function PitchingPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState('')
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
+  // U-8: 読み込みに失敗したまま 0 の入力欄を出すと、保存で元の成績を消してしまうため、入力欄を出さない
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [prevGame, setPrevGame] = useState<NavGame | null>(null)
   const [nextGame, setNextGame] = useState<NavGame | null>(null)
 
@@ -52,10 +57,20 @@ export default function PitchingPage() {
   useEffect(() => {
     const load = async () => {
       // PERF-7: 依存関係がないので並列化（従来は2往復を逐次実行）
-      const [{ data: g }, { data: ps }] = await Promise.all([
-        supabase.from('games').select('*').eq('id', gameId).single(),
-        supabase.from('pitching_stats').select('*').eq('game_id', gameId).maybeSingle(),
-      ])
+      let g: unknown, ps: unknown
+      try {
+        const [gr, pr] = await safeLoad(Promise.all([
+          supabase.from('games').select('*').eq('id', gameId).single(),
+          supabase.from('pitching_stats').select('*').eq('game_id', gameId).maybeSingle(),
+        ]))
+        g = gr.data
+        ps = pr.data
+        setLoadFailed(false)
+      } catch {
+        setLoadFailed(true)
+        setLoading(false)
+        return
+      }
       if (g) setGame(g as Game)
 
       if (ps) {
@@ -76,7 +91,7 @@ export default function PitchingPage() {
       setLoading(false)
     }
     load()
-  }, [supabase, gameId])
+  }, [supabase, gameId, reloadKey])
 
   // 前後ゲームナビ取得
   useEffect(() => {
@@ -104,14 +119,11 @@ export default function PitchingPage() {
 
   const handleSave = async () => {
     setSaving(true)
-    setError('')
+    setSaveFailure(null)
     setSaved(false)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
 
     const payload = {
       game_id: gameId,
-      user_id: user.id,
       innings_pitched,
       result,
       hits_allowed: hitsAllowed,
@@ -125,12 +137,13 @@ export default function PitchingPage() {
       pitch_count: pitchCount !== '' ? parseInt(pitchCount) : null,
     }
 
-    const { error: err } = await supabase
+    const res = await safeWrite(supabase, (userId, signal) => supabase
       .from('pitching_stats')
-      .upsert(payload, { onConflict: 'game_id,user_id' })
+      .upsert({ ...payload, user_id: userId }, { onConflict: 'game_id,user_id' })
+      .abortSignal(signal))
 
-    if (err) {
-      setError('保存に失敗しました: ' + err.message)
+    if (!res.ok) {
+      setSaveFailure(res.reason)
     } else {
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
@@ -140,6 +153,10 @@ export default function PitchingPage() {
 
   if (loading) {
     return <div className="min-h-[520px] flex items-center justify-center text-sub2">読み込み中...</div>
+  }
+
+  if (loadFailed) {
+    return <LoadError onRetry={() => { setLoading(true); setReloadKey(k => k + 1) }} />
   }
 
   const formatDate = (dateStr: string) => {
@@ -281,11 +298,15 @@ export default function PitchingPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-neg-t">{error}</p>}
         {saved  && <p className="text-sm text-pos-t font-medium">✓ 保存しました</p>}
 
         {/* U-5: 保存は画面下に固定。投げていない試合はそのまま完了できる */}
         <div className={`grid grid-cols-2 gap-2 ${STICKY_ACTIONS}`}>
+          {saveFailure && (
+            <div className="col-span-2">
+              <SaveError reason={saveFailure} onRetry={handleSave} retrying={saving} />
+            </div>
+          )}
           <Link
             href={`/games/${gameId}`}
             className="btn min-h-12 inline-flex items-center justify-center rounded-xl border border-s2 text-main text-sm font-semibold"

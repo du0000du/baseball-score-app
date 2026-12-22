@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { safeWrite, type SaveFailure } from '@/lib/safe-write'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, resolveTeamFilter } from '@/lib/team-filter'
@@ -69,6 +71,7 @@ export default function GamesPage() {
   const [hasMore, setHasMore] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [deleteFailure, setDeleteFailure] = useState<{ id: string; reason: SaveFailure } | null>(null)
   const [searchText, setSearchText] = useState('')
   const [resultFilter, setResultFilter] = useState<ResultFilter>(
     () => (typeof window !== 'undefined' ? (sessionStorage.getItem('games_result') as ResultFilter) ?? 'all' : 'all')
@@ -205,10 +208,14 @@ export default function GamesPage() {
 
   const handleDelete = async (id: string) => {
     setDeletingId(id)
-    await supabase.from('games').delete().eq('id', id)
+    setDeleteFailure(null)
+    const res = await safeWrite(supabase, (_uid, signal) =>
+      supabase.from('games').delete().eq('id', id).abortSignal(signal))
     setConfirmId(null)
     setDeletingId(null)
-    fetchGames()
+    // U-8: 失敗を知らせる（以前は消えていなくても何も出なかった）
+    if (!res.ok) { setDeleteFailure({ id, reason: res.reason }); return }
+    setGames(prev => prev.filter(g => g.id !== id))
   }
 
   const card = "bg-lv1 rounded-xl shadow-sm border border-s2"
@@ -251,6 +258,11 @@ export default function GamesPage() {
           />
         )}
       </div>
+
+      {deleteFailure && (
+        <SaveError reason={deleteFailure.reason} action="試合を削除" keepsInput={false}
+          onRetry={() => handleDelete(deleteFailure.id)} retrying={!!deletingId} />
+      )}
 
       {/* ─── 検索 ＋ 絞り込み（U-3: 勝敗・期間・球場は下から出るシートへ） ─── */}
       {!loading && games.length > 0 && (

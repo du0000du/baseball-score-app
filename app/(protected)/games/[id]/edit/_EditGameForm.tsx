@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { Game } from '@/lib/supabase/types'
 import SuggestInput from '@/app/(protected)/_components/SuggestInput'
 import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
@@ -29,6 +31,7 @@ export default function EditGameForm({
   const supabase = supabaseRef.current
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
 
   const [pastOpponents, setPastOpponents] = useState<string[]>([])
   // B-3: 所属チーム
@@ -68,8 +71,8 @@ export default function EditGameForm({
   const set = (key: keyof typeof form, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }))
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault()
     if (!form.opponent.trim()) { setError('対戦相手を入力してください'); return }
     if (form.opponent.trim().length > 100) { setError('対戦相手は100字以内で入力してください'); return }
     if (form.stadium.trim().length > 100) { setError('球場名は100字以内で入力してください'); return }
@@ -80,9 +83,10 @@ export default function EditGameForm({
     if (isNaN(scoreThem) || scoreThem < 0 || scoreThem > 99) { setError('相手チームのスコアは0〜99で入力してください'); return }
     setLoading(true)
     setError('')
+    setSaveFailure(null)
 
     const season = new Date(form.game_date).getFullYear()
-    const { error: dbError } = await supabase
+    const res = await safeWrite(supabase, (_uid, signal) => supabase
       .from('games')
       .update({
         game_date: form.game_date,
@@ -96,8 +100,9 @@ export default function EditGameForm({
         ...(teamId ? { team_id: teamId } : {}),
       })
       .eq('id', game.id)
+      .abortSignal(signal))
 
-    if (dbError) { setError('更新に失敗しました。もう一度お試しください。'); setLoading(false); return }
+    if (!res.ok) { setSaveFailure(res.reason); setLoading(false); return }
     router.push(`/games/${game.id}/at-bats`)
     router.refresh()
   }
@@ -126,7 +131,7 @@ export default function EditGameForm({
 
       <form onSubmit={handleSubmit} className="bg-lv1 rounded-xl shadow-sm border border-s2 p-6 space-y-5">
         {error && (
-          <div className="bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-sm p-3 rounded-lg">{error}</div>
+          <div className="bg-neg text-neg-t text-sm p-3 rounded-lg">{error}</div>
         )}
 
         <div>
@@ -202,6 +207,9 @@ export default function EditGameForm({
             className={`${INPUT} resize-none`} />
         </div>
 
+        {saveFailure && (
+          <SaveError reason={saveFailure} action="更新" onRetry={() => handleSubmit()} retrying={loading} />
+        )}
         <button type="submit" disabled={loading}
           className="w-full bg-theme hover:opacity-90 text-on-theme py-3 rounded-lg font-medium transition-colors disabled:opacity-50">
           {loading ? '更新中...' : '試合を更新する'}

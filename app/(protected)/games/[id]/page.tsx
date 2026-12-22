@@ -4,6 +4,8 @@ import { useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtERA, formatIP } from '@/lib/stats'
 import { getAtBatLabel, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supabase/types'
 import type { AtBat, Game, PitchingStat, Direction, ResultType } from '@/lib/supabase/types'
@@ -41,15 +43,22 @@ export default function GameDetailPage() {
   // U-7a: 削除は「…」メニュー → 確認 → 削除 の2段階
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState(false)
+  const [deleteError, setDeleteError] = useState<SaveFailure | null>(null)
+  // U-8: 読み込み・メモ保存の失敗
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [memoError, setMemoError] = useState<SaveFailure | null>(null)
 
   useEffect(() => {
     const load = async () => {
-      const [{ data: g }, { data: ab }, { data: ps }] = await Promise.all([
+      const loaded = await safeLoad(Promise.all([
         supabase.from('games').select('*').eq('id', gameId).single(),
         supabase.from('at_bats').select('*').eq('game_id', gameId).order('at_bat_number'),
         supabase.from('pitching_stats').select('*').eq('game_id', gameId).maybeSingle(),
-      ])
+      ])).catch(() => null)
+      setLoadFailed(!loaded)
+      if (!loaded) { setLoading(false); return }
+      const [{ data: g }, { data: ab }, { data: ps }] = loaded
       setGame(g)
       setAtBats(ab ?? [])
       setPitching(ps)
@@ -74,10 +83,14 @@ export default function GameDetailPage() {
       }
     }
     load()
-  }, [gameId, supabase])
+  }, [gameId, supabase, reloadKey])
 
   if (loading) {
     return <div className="min-h-[520px] flex items-center justify-center text-sub2">読み込み中...</div>
+  }
+
+  if (loadFailed) {
+    return <LoadError onRetry={() => { setLoading(true); setReloadKey(k => k + 1) }} />
   }
 
   if (!game) {
@@ -103,13 +116,32 @@ export default function GameDetailPage() {
 
   const handleDelete = async () => {
     setDeleting(true)
-    const { error } = await supabase.from('games').delete().eq('id', game.id)
-    if (error) {
+    setDeleteError(null)
+    const res = await safeWrite(supabase, (_uid, signal) =>
+      supabase.from('games').delete().eq('id', game.id).abortSignal(signal))
+    if (!res.ok) {
       setDeleting(false)
-      setDeleteError(true)
+      setDeleteError(res.reason)
       return
     }
     router.push('/games')
+  }
+
+  // U-8: 保存できたときだけ「保存しました」と出し、失敗したら入力欄を開いたままにする
+  const handleSaveMemo = async () => {
+    setSavingMemo(true)
+    setMemoError(null)
+    const res = await safeWrite(supabase, (uid, signal) =>
+      supabase.from('games').update({ notes: memo || null }).eq('id', gameId).eq('user_id', uid).abortSignal(signal))
+    setSavingMemo(false)
+    if (!res.ok) {
+      setMemoError(res.reason)
+      return
+    }
+    setGame(prev => prev && { ...prev, notes: memo || null })
+    setSavedMemo(true)
+    setIsEditingNote(false)
+    setTimeout(() => setSavedMemo(false), 2000)
   }
 
   const card = 'bg-lv1 rounded-xl shadow-sm border border-s2'
@@ -135,7 +167,7 @@ export default function GameDetailPage() {
         {confirmDelete && (
           <div role="alertdialog" aria-label="試合の削除" className="rounded-xl border border-neg-t/40 bg-neg p-3">
             <p className="text-sm text-neg-t font-medium">この試合と打席・投手の記録をすべて削除しますか？元に戻せません。</p>
-            {deleteError && <p className="text-xs text-neg-t mt-1">削除できませんでした。時間をおいてもう一度お試しください。</p>}
+            {deleteError && <div className="mt-2"><SaveError reason={deleteError} action="削除" keepsInput={false} /></div>}
             <div className="flex justify-end gap-2 mt-3">
               <button type="button" onClick={() => setConfirmDelete(false)} disabled={deleting}
                 className="btn min-h-11 px-4 rounded-lg text-sm bg-lv1 text-main border border-s2">
@@ -202,13 +234,16 @@ export default function GameDetailPage() {
               autoFocus
               className="w-full border border-s2 rounded-lg px-3 py-2 text-sm bg-lv2 text-main placeholder:text-sub2 focus:outline-none focus:ring-2 focus:ring-theme resize-none"
             />
+            {memoError && (
+              <div className="mt-2"><SaveError reason={memoError} onRetry={handleSaveMemo} retrying={savingMemo} /></div>
+            )}
             <div className="flex items-center justify-between mt-2">
               {savedMemo && <span className="inline-flex items-center gap-1 text-xs text-pos-t font-medium"><Check className="w-3.5 h-3.5" aria-hidden />保存しました</span>}
               {!savedMemo && <span className="text-xs text-sub2">{memo.length}/2000</span>}
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => { setMemo(game.notes ?? ''); setIsEditingNote(false) }}
+                  onClick={() => { setMemo(game.notes ?? ''); setMemoError(null); setIsEditingNote(false) }}
                   className="text-xs bg-lv2 text-main border border-s2 px-3 py-1.5 rounded-lg hover:bg-s2 transition-colors"
                 >
                   キャンセル
@@ -216,17 +251,7 @@ export default function GameDetailPage() {
                 <button
                   type="button"
                   disabled={savingMemo}
-                  onClick={async () => {
-                    setSavingMemo(true)
-                    const { data: { user } } = await supabase.auth.getUser()
-                    if (user) {
-                      await supabase.from('games').update({ notes: memo || null }).eq('id', gameId).eq('user_id', user.id)
-                    }
-                    setSavingMemo(false)
-                    setSavedMemo(true)
-                    setIsEditingNote(false)
-                    setTimeout(() => setSavedMemo(false), 2000)
-                  }}
+                  onClick={handleSaveMemo}
                   className="text-xs bg-theme text-on-theme px-3 py-1.5 rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   {savingMemo ? '保存中...' : '保存'}
@@ -327,7 +352,7 @@ export default function GameDetailPage() {
 
             {/* 打席リスト */}
             <div className="space-y-1.5">
-              {atBats.map((ab) => {
+              {atBats.map((ab, index) => {
                 const label = getAtBatLabel(ab.result_type as ResultType, ab.direction as Direction | null)
                 const isHit = ['hit', 'double', 'triple', 'hr'].includes(ab.result_type)
                 const rbiVal = ab.rbi_count ?? (ab.is_rbi ? 1 : 0)
@@ -338,7 +363,7 @@ export default function GameDetailPage() {
                   : null
                 return (
                   <div key={ab.id} className="flex items-center gap-2 py-1.5 px-2.5 rounded-lg bg-lv2">
-                    <span className="text-xs text-sub2 w-5 shrink-0 text-right">{ab.at_bat_number}</span>
+                    <span className="text-xs text-sub2 w-5 shrink-0 text-right">{index + 1}</span>
                     <span className="text-xs bg-theme/15 text-accent px-1.5 py-0.5 rounded font-medium shrink-0 w-9 text-center">
                       {ab.batting_order}番
                     </span>
