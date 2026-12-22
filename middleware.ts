@@ -31,7 +31,8 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  if (!user && !pathname.startsWith('/login') && !pathname.startsWith('/auth') && pathname !== '/api/keepalive') {
+  // /privacy（データの扱い）はログイン前でも読める
+  if (!user && pathname !== '/privacy' && !pathname.startsWith('/login') && !pathname.startsWith('/auth') && pathname !== '/api/keepalive') {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)

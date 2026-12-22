@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
+import { THEME_BAR_COLORS } from '@/lib/theme-colors'
 
 // 2026-12 リニューアル: 野球の情景から作った4テーマ ＋ 自動（OSの明暗でデーゲーム／ナイター）
 export type Theme = 'day' | 'night' | 'board' | 'field' | 'system'
@@ -41,6 +42,8 @@ function applyTheme(theme: Theme) {
     ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day')
     : theme
   root.classList.add(resolved)
+  // U-12: 画面上端の帯もテーマの背景色に合わせる
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_BAR_COLORS[resolved])
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {

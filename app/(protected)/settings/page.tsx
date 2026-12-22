@@ -10,7 +10,8 @@ import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
 import TeamManager from './_TeamManager'
-import { Check, LogOut } from 'lucide-react'
+import Link from 'next/link'
+import { Check, ChevronRight, LogOut } from 'lucide-react'
 
 // 2026-12 リニューアル: 野球の情景から作った4テーマ。見本の色は各テーマの実際の値（背景・カード・ボタン・強調）
 const THEME_OPTIONS: { value: Theme; label: string; concept: string; swatch: [string, string, string, string] }[] = [
@@ -315,6 +316,9 @@ export default function SettingsPage() {
               </div>
             </div>
           )}
+          <Link href="/privacy" className="mt-2 min-h-11 flex items-center justify-between px-1 text-sm text-main">
+            データの扱い<ChevronRight className="w-4 h-4 text-sub2" aria-hidden />
+          </Link>
         </div>
       </SettingsGroup>
     </div>
