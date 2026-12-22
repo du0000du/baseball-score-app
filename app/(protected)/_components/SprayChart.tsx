@@ -368,7 +368,7 @@ export default function SprayChart({ games }: Props) {
               if (mode === 'sector') setFilter('all')
               if (mode !== 'sector') setSelectedSector(null)
             }}
-            className={`px-3 py-1 text-sm rounded-md transition-colors ${
+            className={`px-4 min-h-11 text-sm rounded-md transition-colors ${
               viewMode === mode
                 ? 'bg-theme text-on-theme font-medium shadow-sm'
                 : 'text-sub2'
@@ -391,7 +391,7 @@ export default function SprayChart({ games }: Props) {
             key={key}
             type="button"
             onClick={() => setFilter(key)}
-            className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
+            className={`px-4 min-h-11 text-xs rounded-full border transition-colors ${
               filter === key
                 ? 'border-transparent font-medium'
                 : 'border-s2 text-sub2 bg-lv2'
@@ -409,8 +409,8 @@ export default function SprayChart({ games }: Props) {
         ))}
       </div>
 
-      {/* P-8: 凡例（チャート外・横並び・スクロール可）打球線と重ならない位置に配置 */}
-      <div className={`flex gap-3 overflow-x-auto scrollbar-none pb-0.5 ${viewMode === 'sector' ? 'hidden' : ''}`}>
+      {/* P-8: 凡例（チャート外・横並び。入りきらないときは折り返す）打球線と重ならない位置に配置 */}
+      <div className={`flex flex-wrap gap-x-3 gap-y-1 ${viewMode === 'sector' ? 'hidden' : ''}`}>
         {([
           { label: '本塁打', subLabel: null,              color: SPRAY_COLORS.hr     },
           { label: '三塁打', subLabel: null,              color: SPRAY_COLORS.triple },
@@ -423,9 +423,9 @@ export default function SprayChart({ games }: Props) {
               <line x1="0" y1="2" x2="16" y2="2" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
             </svg>
             <div>
-              <span className="text-[11px] text-sub2 leading-none">{label}</span>
+              <span className="text-xs text-sub2 leading-none">{label}</span>
               {subLabel && (
-                <span className="text-[9px] text-sub2/60 block leading-none mt-0.5">{subLabel}</span>
+                <span className="text-xs text-sub2 leading-none ml-1">（{subLabel}）</span>
               )}
             </div>
           </div>
@@ -548,8 +548,8 @@ export default function SprayChart({ games }: Props) {
           {viewMode === 'sector' && hasAnyDir && SECTOR_DEFS.map(s => {
             const st = sectorStats[s.key]
             const midRad = (((s.from + s.to) / 2) * Math.PI) / 180
-            const lx = HX + FENCE_R * 0.66 * Math.sin(midRad)
-            const ly = HY - FENCE_R * 0.66 * Math.cos(midRad)
+            const lx = HX + FENCE_R * 0.76 * Math.sin(midRad)
+            const ly = HY - FENCE_R * 0.76 * Math.cos(midRad)
             const avgStr = st.ab > 0 ? (st.hits / st.ab).toFixed(3).replace('0.', '.') : '---'
             return (
               <g key={`sector-label-${s.key}`} pointerEvents="none">
@@ -563,15 +563,15 @@ export default function SprayChart({ games }: Props) {
                 </text>
                 <text
                   x={f(lx)} y={f(ly + 8)}
-                  textAnchor="middle" fontSize="11" fontWeight="600"
+                  textAnchor="middle" fontSize="13" fontWeight="600"
                   fill="white" stroke="rgba(0,0,0,0.55)" strokeWidth="2.5"
                   paintOrder="stroke"
                 >
                   {avgStr}
                 </text>
                 <text
-                  x={f(lx)} y={f(ly + 21)}
-                  textAnchor="middle" fontSize="9"
+                  x={f(lx)} y={f(ly + 23)}
+                  textAnchor="middle" fontSize="13"
                   fill="white" fillOpacity="0.9" stroke="rgba(0,0,0,0.5)" strokeWidth="2"
                   paintOrder="stroke"
                 >
@@ -631,14 +631,14 @@ export default function SprayChart({ games }: Props) {
                 <button
                   type="button"
                   onClick={() => setSelectedSector(null)}
-                  className="ml-2 text-theme underline underline-offset-2"
+                  className="tap-44 ml-2 text-theme underline underline-offset-2"
                 >
                   解除
                 </button>
               </p>
             )
           })()}
-          <p className="text-[10px] text-sub2/60">
+          <p className="text-xs text-sub2">
             数値は上段が打球数、下段がその方向の打率です（集計モードでは結果フィルタを適用しません）
           </p>
         </div>
@@ -663,13 +663,13 @@ export default function SprayChart({ games }: Props) {
         {/* 3行目: 凡打 */}
         <p className="text-xs text-sub2/70">
           凡打 <span className="font-semibold">{summary.outs}</span>
-          <span className="ml-2 text-[10px]">（打数 {summary.abCount}）</span>
+          <span className="ml-2 text-xs">（打数 {summary.abCount}）</span>
         </p>
       </div>
 
       {/* P-3 / P-12: 方向別ゲージバーグラフ（外野・内野を区切り線で分離） */}
       <div className="bg-lv2 rounded-xl p-3 space-y-2">
-        <p className="text-[10px] text-sub2 font-medium">方向別打球数</p>
+        <p className="text-xs text-sub2 font-medium">方向別打球数</p>
 
         {/* 外野5方向 */}
         {([
@@ -685,7 +685,7 @@ export default function SprayChart({ games }: Props) {
           return (
             <div key={key} className="flex items-center gap-2">
               {/* P-12: ラベル幅 w-6→w-8（「左中」「右中」を収容） */}
-              <span className="text-[10px] text-sub2 w-8 text-right shrink-0">{label}</span>
+              <span className="text-xs text-sub2 w-8 text-right shrink-0">{label}</span>
               {/* P-12: バー高さ h-3.5→h-4 */}
               <div className="relative flex-1 h-4 bg-lv1 rounded-full overflow-hidden border border-s2">
                 <div
@@ -715,7 +715,7 @@ export default function SprayChart({ games }: Props) {
           const pct   = (count / maxDirCount) * 100
           return (
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-sub2 w-8 text-right shrink-0">内野</span>
+              <span className="text-xs text-sub2 w-8 text-right shrink-0">内野</span>
               <div className="relative flex-1 h-4 bg-lv1 rounded-full overflow-hidden border border-s2">
                 <div
                   className="absolute inset-y-0 left-0 rounded-full transition-all duration-500"

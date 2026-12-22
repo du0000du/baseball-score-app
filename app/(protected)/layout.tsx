@@ -22,8 +22,8 @@ export default async function ProtectedLayout({ children }: { children: React.Re
           下に余白を持つため、main の paddingBottom も同分を合算しコンテンツ被りを防ぐ。
           Tailwind arbitrary value で lg: 以上では pb-6 に切り替え、デスクトップに
           過剰な余白を生まないようレスポンシブ対応。
-          U-2: 右下の「試合を登録」ボタンに最後の行が隠れないよう、下の余白を広げた。 */}
-      <main className="lg:pl-60 px-4 py-6 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-28">
+          U-11: 「試合を登録」ボタンのぶんの余白は、ボタンを出す画面だけ AddGameFab が足す。 */}
+      <main className="lg:pl-60 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
         <div className="max-w-5xl mx-auto">
           <PageWrapper>{children}</PageWrapper>
         </div>

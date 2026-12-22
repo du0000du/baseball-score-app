@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { Copy, Download } from 'lucide-react'
+import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
 import { BadgesCard, PitchingByOpponent, PitchingResultBreakdown, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
@@ -85,15 +85,6 @@ function ResultBadge({ result }: { result: Game['result'] }) {
   return <span className="text-xs px-1.5 py-0.5 rounded bg-neu text-neu-t font-bold">分</span>
 }
 
-function StatCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="text-center">
-      <div className="text-2xl font-bold text-accent">{value}</div>
-      <div className="text-xs text-sub2 mt-0.5">{label}</div>
-    </div>
-  )
-}
-
 // 2カラムリスト形式の1行（左右それぞれラベル+値）
 function StatRow({ left, right }: {
   left: { label: React.ReactNode; value: string | number }
@@ -103,12 +94,12 @@ function StatRow({ left, right }: {
     <div className="grid grid-cols-2 divide-x divide-s2 odd:bg-lv1 even:bg-lv2 dark:odd:bg-lv1 dark:even:bg-lv2">
       <div className="flex items-center justify-between px-5 py-3.5">
         <span className="text-sm text-sub1">{left.label}</span>
-        <span className="text-xl font-bold text-accent">{left.value}</span>
+        <span className="text-xl font-bold text-main tabular-nums">{left.value}</span>
       </div>
       {right ? (
         <div className="flex items-center justify-between px-5 py-3.5">
           <span className="text-sm text-sub1">{right.label}</span>
-          <span className="text-xl font-bold text-accent">{right.value}</span>
+          <span className="text-xl font-bold text-main tabular-nums">{right.value}</span>
         </div>
       ) : (
         <div />
@@ -153,7 +144,7 @@ function DiffBadge({ diff, digits = 3 }: { diff: number | null; digits?: number 
   const mark = diff >= threshold ? '▲' : diff <= -threshold ? '▼' : '→'
   const abs = Math.abs(diff).toFixed(digits).replace(/^0/, '')
   return (
-    <div className={`text-[10px] font-semibold leading-none ${cls}`}>
+    <div className={`text-xs font-semibold leading-none ${cls}`}>
       {mark}{abs}
     </div>
   )
@@ -658,43 +649,39 @@ export default function StatsPage() {
           ))}
         </select>
       </PageHeader>
-      {/* B-4b: チーム切り替え（チームが2つ以上のときだけ表示） */}
-      {teams.length > 1 && (
-        <div className="flex items-center gap-2 -mt-2">
-          <span className="text-xs text-sub2">チーム</span>
-          <TeamSwitcher teams={teams} selected={teamFilter} onChange={setTeamFilter} />
-        </div>
-      )}
-
       {/* S-3: 任意軸フィルタバー（全タブ横断） */}
       <div className="space-y-2">
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* U-11: チームと絞り込みを1行にまとめる（チームは2つ以上のときだけ出る） */}
+        <div className="flex items-center gap-2">
+          <TeamSwitcher compact teams={teams} selected={teamFilter} onChange={setTeamFilter} />
           <button
             type="button"
             onClick={() => setFilterOpen(o => !o)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+            className={`flex items-center gap-1.5 px-3 h-11 shrink-0 whitespace-nowrap rounded-xl border text-sm font-medium transition-colors ${
               filterActive
                 ? 'bg-theme/10 border-theme/50 text-theme'
                 : 'bg-lv1 border-s2 text-sub1 hover:text-main'
             }`}
             aria-expanded={filterOpen}
           >
+            <SlidersHorizontal className="w-4 h-4" aria-hidden />
             <span>絞り込み</span>
             {activeFilterCount > 0 && (
-              <span className="bg-theme text-on-theme text-[10px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
+              <span className="bg-theme text-on-theme text-xs font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
                 {activeFilterCount}
               </span>
             )}
-            <span className="text-xs text-sub2">{filterOpen ? '▲' : '▼'}</span>
+            <ChevronDown className={`w-4 h-4 text-sub2 transition-transform ${filterOpen ? 'rotate-180' : ''}`} aria-hidden />
           </button>
 
+        </div>
           {filterActive && (
-            <>
-              <span className="text-xs text-sub1">
+            <div className="flex items-center gap-x-2 min-h-11 px-1">
+              <span className="text-xs text-sub1 shrink-0">
                 <span className="font-semibold text-main">{games.length}</span>
                 <span className="text-sub2"> / {allGames.length} 試合</span>
               </span>
-              <span className="text-xs text-theme">
+              <span className="text-xs text-theme min-w-0 truncate">
                 {periodPreset !== 'all' && (
                   <span className="mr-1.5">
                     {periodPreset === 'custom'
@@ -707,13 +694,12 @@ export default function StatsPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs text-sub2 hover:text-neg-t underline underline-offset-2"
+                className="ml-auto shrink-0 min-h-11 px-3 text-sm text-theme font-medium"
               >
                 解除
               </button>
-            </>
+            </div>
           )}
-        </div>
 
         {filterOpen && (
           <div className="bg-lv1 border border-s2 rounded-xl p-4 space-y-3">
@@ -726,7 +712,7 @@ export default function StatsPage() {
                     key={p}
                     type="button"
                     onClick={() => setPeriodPreset(p)}
-                    className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
+                    className={`px-3 min-h-11 text-xs rounded-full border transition-colors ${
                       periodPreset === p
                         ? 'bg-theme border-theme text-on-theme font-medium'
                         : 'bg-lv2 border-s2 text-sub1 hover:text-main'
@@ -742,7 +728,7 @@ export default function StatsPage() {
                     type="date"
                     value={customFrom}
                     onChange={e => setCustomFrom(e.target.value)}
-                    className="flex-1 min-w-0 border border-s2 rounded-lg px-2 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+                    className="flex-1 min-w-0 border border-s2 rounded-lg px-2 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
                     aria-label="開始日"
                   />
                   <span className="text-sub2 text-sm shrink-0">〜</span>
@@ -750,7 +736,7 @@ export default function StatsPage() {
                     type="date"
                     value={customTo}
                     onChange={e => setCustomTo(e.target.value)}
-                    className="flex-1 min-w-0 border border-s2 rounded-lg px-2 py-1.5 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+                    className="flex-1 min-w-0 border border-s2 rounded-lg px-2 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
                     aria-label="終了日"
                   />
                 </div>
@@ -764,7 +750,7 @@ export default function StatsPage() {
                 <select
                   value={opponentFilter}
                   onChange={e => setOpponentFilter(e.target.value)}
-                  className="w-full border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
+                  className="w-full border border-s2 rounded-lg px-3 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
                 >
                   <option value="">すべての対戦相手</option>
                   {opponentOptions.map(o => (
@@ -778,7 +764,7 @@ export default function StatsPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="w-full py-2 rounded-lg border border-s2 text-sm text-sub1 hover:bg-lv2 transition-colors"
+                className="w-full min-h-11 rounded-lg border border-s2 text-sm text-sub1 hover:bg-lv2 transition-colors"
               >
                 絞り込みを解除
               </button>
@@ -894,7 +880,7 @@ export default function StatsPage() {
                         <tr key={r.id} className="border-b border-s2 last:border-0">
                           <td className="px-3 py-2.5">
                             <div className="truncate font-medium text-main">{r.name}</div>
-                            <div className="text-[10px] text-sub2">{r.w}勝{r.l}敗{r.d > 0 ? `${r.d}分` : ''}</div>
+                            <div className="text-xs text-sub2">{r.w}勝{r.l}敗{r.d > 0 ? `${r.d}分` : ''}</div>
                           </td>
                           <td className="text-right px-1 py-2.5 text-main tabular-nums">{r.games}</td>
                           <td className="text-right px-1 py-2.5 font-semibold text-main tabular-nums">{fmtAvg(r.s.avg)}</td>
@@ -921,9 +907,9 @@ export default function StatsPage() {
                       {[
                         { label: '打率',   value: fmtAvg(stats.avg), colorClass: avgColor(stats.avg),
                           diff: diffOf(stats.avg, careerStats?.avg ?? null), spark: sparkSeries.avg },
-                        { label: '出塁率', value: fmtAvg(stats.obp), colorClass: 'text-accent',
+                        { label: '出塁率', value: fmtAvg(stats.obp), colorClass: 'text-main',
                           diff: diffOf(stats.obp, careerStats?.obp ?? null), spark: sparkSeries.obp },
-                        { label: '長打率', value: fmtAvg(stats.slg), colorClass: 'text-accent',
+                        { label: '長打率', value: fmtAvg(stats.slg), colorClass: 'text-main',
                           diff: diffOf(stats.slg, careerStats?.slg ?? null), spark: sparkSeries.slg },
                         { label: 'OPS',    value: fmtDec(stats.ops, 3).replace(/^0/, ''), colorClass: opsColor(stats.ops),
                           diff: diffOf(stats.ops, careerStats?.ops ?? null), spark: sparkSeries.ops },
@@ -940,7 +926,7 @@ export default function StatsPage() {
                     </div>
                     {careerBaselineReady && (
                       <div className="px-5 py-1.5 border-b border-s2 bg-lv2/50">
-                        <p className="text-[10px] text-sub2">
+                        <p className="text-xs text-sub2">
                           ▲▼は通算成績（{careerStats!.pa}打席・打率{fmtAvg(careerStats!.avg)}）との差。折れ線は直近の推移。
                         </p>
                       </div>
@@ -1023,10 +1009,10 @@ export default function StatsPage() {
               {games.length > 0 && (
                 <input
                   type="search"
-                  placeholder="対戦相手で絞り込み..."
+                  placeholder="対戦相手で検索"
                   value={opponentSearch}
                   onChange={(e) => setOpponentSearch(e.target.value)}
-                  className="w-full border border-s2 rounded-lg px-3 py-1.5 text-sm bg-lv1 text-main placeholder:text-sub2 focus:outline-none focus:ring-2 focus:ring-theme transition-shadow duration-150"
+                  className="w-full border border-s2 rounded-xl px-3 min-h-11 text-base bg-lv1 text-main placeholder:text-sub2 focus:outline-none focus:ring-2 focus:ring-theme transition-shadow duration-150"
                 />
               )}
               {/* M-4: ログフィルタ */}
@@ -1042,12 +1028,12 @@ export default function StatsPage() {
                   { value: 'hbp',       label: '死球' },
                 ]
                 return (
-                  <div className="flex gap-1.5 flex-wrap">
+                  <div className="grid grid-cols-4 gap-1.5">
                     {LOG_FILTERS.map(({ value, label }) => (
                       <button
                         key={value}
                         onClick={() => setLogFilter(value)}
-                        className={`px-3 py-1 text-xs rounded-lg border font-medium transition-colors ${
+                        className={`min-h-11 text-xs rounded-lg border font-medium transition-colors ${
                           logFilter === value
                             ? 'bg-theme text-on-theme border-theme'
                             : 'bg-lv1 border-s2 text-sub2 hover:text-main'
@@ -1099,12 +1085,12 @@ export default function StatsPage() {
                           const sbVal = ab.stolen_base_count ?? (ab.is_stolen_base ? 1 : 0)
                           return (
                             <div key={ab.id} className="flex flex-col items-center gap-0.5">
-                              <span className="text-[10px] text-sub2">{ab.at_bat_number}</span>
+                              <span className="text-xs text-sub2">{ab.at_bat_number}</span>
                               <span className={`text-xs font-medium px-2.5 py-1 rounded-lg ${badgeClass}`}>
                                 {label}
                               </span>
                               {(rbiVal > 0 || sbVal > 0 || ab.is_run) && (
-                                <span className="text-[10px] text-sub2">
+                                <span className="text-xs text-sub2">
                                   {rbiVal > 0 && `打${rbiVal}`}
                                   {sbVal > 0 && `盗${sbVal}`}
                                   {ab.is_run && '得'}
@@ -1148,7 +1134,7 @@ export default function StatsPage() {
                           <span className="text-xs text-sub2 mb-1">
                             <StatTooltip label={label} />
                           </span>
-                          <span className="text-2xl font-bold text-accent">{value}</span>
+                          <span className={`text-2xl font-bold ${label === '防御率' ? 'text-accent' : 'text-main'}`}>{value}</span>
                         </div>
                       ))}
                     </div>
@@ -1266,19 +1252,19 @@ export default function StatsPage() {
                   <h2 className="text-sm font-semibold text-sub1 mb-3">チーム戦績</h2>
                   <div className="grid grid-cols-5 gap-2 text-center text-sm">
                     <div>
-                      <div className="text-xl font-bold text-accent">{games.length}</div>
+                      <div className="text-xl font-bold text-main">{games.length}</div>
                       <div className="text-xs text-sub2 mt-0.5">試合</div>
                     </div>
                     <div>
-                      <div className="text-xl font-bold text-accent">{wins}</div>
+                      <div className="text-xl font-bold text-main">{wins}</div>
                       <div className="text-xs text-sub2 mt-0.5">勝</div>
                     </div>
                     <div>
-                      <div className="text-xl font-bold text-accent">{losses}</div>
+                      <div className="text-xl font-bold text-main">{losses}</div>
                       <div className="text-xs text-sub2 mt-0.5">負</div>
                     </div>
                     <div>
-                      <div className="text-xl font-bold text-accent">{draws}</div>
+                      <div className="text-xl font-bold text-main">{draws}</div>
                       <div className="text-xs text-sub2 mt-0.5">分</div>
                     </div>
                     <div>

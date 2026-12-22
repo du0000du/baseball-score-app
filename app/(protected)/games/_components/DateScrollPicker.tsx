@@ -30,28 +30,28 @@ export function DateScrollPicker({ value, onChange }: Props) {
     )
   }
 
-  const cls = 'text-base border border-s2 rounded-lg py-2 bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme text-center'
+  const cls = 'text-base border border-s2 rounded-lg min-h-11 bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme text-center'
 
   return (
     <div className="flex gap-2 items-center">
       <select
         value={year}
         onChange={e => handleChange(Number(e.target.value), month, day)}
-        className={`${cls} w-24`}
+        className={`${cls} flex-[3] min-w-0`}
       >
         {years.map(y => <option key={y} value={y}>{y}年</option>)}
       </select>
       <select
         value={month}
         onChange={e => handleChange(year, Number(e.target.value), day)}
-        className={`${cls} w-16`}
+        className={`${cls} flex-[2] min-w-0`}
       >
         {months.map(m => <option key={m} value={m}>{m}月</option>)}
       </select>
       <select
         value={day}
         onChange={e => handleChange(year, month, Number(e.target.value))}
-        className={`${cls} w-16`}
+        className={`${cls} flex-[2] min-w-0`}
       >
         {days.map(d => <option key={d} value={d}>{d}日</option>)}
       </select>

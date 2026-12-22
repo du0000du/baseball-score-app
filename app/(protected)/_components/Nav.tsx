@@ -50,7 +50,7 @@ export default function Nav() {
               <span className={`inline-flex items-center justify-center w-14 h-7 rounded-full ${active ? 'bg-lv2' : ''}`}>
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
               </span>
-              <span className={`text-[11px] leading-none ${active ? 'font-semibold' : ''}`}>{label}</span>
+              <span className={`text-xs leading-none ${active ? 'font-semibold' : ''}`}>{label}</span>
             </Link>
           )
         })}

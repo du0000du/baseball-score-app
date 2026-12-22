@@ -17,7 +17,7 @@ import GamesTableView from './_components/GamesTableView'
 import GamesListCard from './_components/GamesListCard'
 import PageHeader from '@/app/(protected)/_components/ui/PageHeader'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { CalendarDays, List, ListPlus, Search, SlidersHorizontal, Table2, X } from 'lucide-react'
+import { CalendarDays, List, ListPlus, Search, SearchX, SlidersHorizontal, Table2, X } from 'lucide-react'
 import BottomSheet from '@/app/(protected)/_components/ui/BottomSheet'
 
 // M8-5 / R-4: pitching_stats を一括取得して投手サマリも算出
@@ -367,7 +367,7 @@ export default function GamesPage() {
               <SlidersHorizontal className="w-4 h-4" aria-hidden />
               絞り込み
               {activeFilterCount > 0 && (
-                <span className="min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-theme text-on-theme text-[11px] font-bold">{activeFilterCount}</span>
+                <span className="min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-theme text-on-theme text-xs font-bold">{activeFilterCount}</span>
               )}
             </button>
           </div>
@@ -493,15 +493,14 @@ export default function GamesPage() {
         </div>
       ) : games.length === 0 ? (
         <div className={`${card} p-12 text-center`}>
-          <div className="text-5xl mb-4">⚾</div>
           <p className="text-sub2 mb-4">試合が登録されていません</p>
-          <Link href="/games/new" className="btn inline-block bg-theme hover:opacity-90 text-on-theme px-6 py-2 rounded-lg text-sm font-medium">
+          <Link href="/games/new" className="btn inline-flex items-center min-h-11 bg-theme hover:opacity-90 text-on-theme px-6 rounded-xl text-sm font-medium">
             最初の試合を登録する
           </Link>
         </div>
       ) : filteredGames.length === 0 ? (
         <div className={`${card} p-12 text-center`}>
-          <div className="text-4xl mb-3">🔍</div>
+          <SearchX className="w-8 h-8 mx-auto mb-3 text-sub2" aria-hidden />
           <p className="text-sub2">{recordFilter === 'unrecorded' ? '未入力の試合はありません' : '条件に一致する試合がありません'}</p>
         </div>
       ) : (

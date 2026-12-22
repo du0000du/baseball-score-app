@@ -1,7 +1,7 @@
 'use client'
 
 // U-1: 切り替えボタン（セグメント）
-// 2〜5択を横並びで。高さ44px（size="md"）または36px（size="sm"）、幅は均等割り。
+// 2〜5択を横並びで。高さ44px、幅は均等割り。size="sm" は文字だけ小さくする（U-11: 押せる高さはどちらも44px）。
 import type { LucideIcon } from 'lucide-react'
 
 export interface SegmentOption<T extends string> {
@@ -24,7 +24,7 @@ interface Props<T extends string> {
 export default function SegmentedControl<T extends string>({
   options, value, onChange, ariaLabel, size = 'md', block = true, className = '',
 }: Props<T>) {
-  const h = size === 'md' ? 'h-11 text-sm' : 'h-9 text-xs'
+  const h = size === 'md' ? 'h-11 text-sm' : 'h-11 text-xs'
   return (
     <div
       role="radiogroup"
@@ -40,7 +40,7 @@ export default function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(v)}
-            className={`${block ? 'flex-1' : ''} ${h} min-w-0 px-3 inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
+            className={`${block ? 'flex-1' : ''} ${h} min-w-0 px-1 min-[360px]:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
               active ? 'bg-theme text-on-theme shadow-sm' : 'text-sub1 hover:text-main'
             }`}
           >

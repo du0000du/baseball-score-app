@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-const INPUT = 'w-full border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
+const INPUT = 'w-full border border-s2 rounded-lg px-3 min-h-11 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
 
 interface SuggestInputProps {
   value: string
@@ -53,7 +53,7 @@ export default function SuggestInput({
             type="button"
             onClick={() => setSheetOpen(true)}
             aria-label="履歴から選択"
-            className="flex-shrink-0 w-9 h-9 rounded-full border-2 border-theme text-accent flex items-center justify-center hover:bg-theme/10 active:bg-theme/15 transition-colors"
+            className="flex-shrink-0 w-11 h-11 rounded-xl border border-theme text-theme flex items-center justify-center hover:bg-theme/10 active:bg-theme/15 transition-colors"
           >
             {/* list icon */}
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -72,11 +72,11 @@ export default function SuggestInput({
       {sheetOpen && (
         <div className="fixed inset-0 z-[100] bg-lv1 flex flex-col">
           {/* ヘッダー */}
-          <div className="flex items-center px-4 py-3 border-b border-s2 bg-lv1">
+          <div className="flex items-center px-4 py-1 border-b border-s2 bg-lv1">
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className="text-accent text-sm font-medium"
+              className="min-h-11 pr-3 text-theme text-sm font-medium"
             >
               ← 戻る
             </button>
@@ -96,14 +96,14 @@ export default function SuggestInput({
                 onClick={() => handleSelect(s)}
                 className={`w-full text-left px-5 py-4 text-base border-b border-s2 transition-colors ${
                   value === s
-                    ? 'text-accent font-medium bg-theme/10 dark:bg-theme/10'
+                    ? 'text-theme font-medium bg-theme/10 dark:bg-theme/10'
                     : 'text-main hover:bg-lv2 dark:hover:bg-lv1 active:bg-lv2'
                 }`}
               >
                 <span className="flex items-center justify-between">
                   {s}
                   {value === s && (
-                    <span className="text-accent text-lg leading-none">✓</span>
+                    <span className="text-theme text-lg leading-none">✓</span>
                   )}
                 </span>
               </button>

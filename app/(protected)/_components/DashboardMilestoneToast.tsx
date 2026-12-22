@@ -1,5 +1,6 @@
 'use client'
 
+import { Trophy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 interface Props {
@@ -14,13 +15,14 @@ export default function DashboardMilestoneToast({ earnedIds, badgeLabels }: Prop
 
   useEffect(() => {
     if (earnedIds.length === 0) return
-    const seen: string[] = JSON.parse(localStorage.getItem('baseball_milestones_seen') ?? '[]')
+    let seen: string[] = []
+    try { seen = JSON.parse(localStorage.getItem('baseball_milestones_seen') ?? '[]') } catch { return }
     const fresh = earnedIds.filter(id => !seen.includes(id))
     if (fresh.length === 0) return
 
     // 新規達成バッジを localStorage に保存
     const updated = [...seen, ...fresh]
-    localStorage.setItem('baseball_milestones_seen', JSON.stringify(updated))
+    try { localStorage.setItem('baseball_milestones_seen', JSON.stringify(updated)) } catch { return }
     setNewBadges(fresh)
     setVisible(true)
   }, [])
@@ -42,9 +44,9 @@ export default function DashboardMilestoneToast({ earnedIds, badgeLabels }: Prop
   const label = badgeLabels[newBadges[current]] ?? newBadges[current]
 
   return (
-    <div className="fixed bottom-[calc(9rem+env(safe-area-inset-bottom))] lg:bottom-28 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-      <div className="flex items-center gap-2 bg-pos text-pos-t text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap animate-bounce">
-        <span>🏆</span>
+    <div role="status" className="fixed top-[calc(0.75rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+      <div className="flex items-center gap-2 bg-pos text-pos-t text-sm font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap animate-fade-in">
+        <Trophy className="w-4 h-4 shrink-0" aria-hidden />
         <span>初達成：{label}</span>
       </div>
     </div>

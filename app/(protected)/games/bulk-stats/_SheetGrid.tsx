@@ -277,7 +277,7 @@ export default function SheetGrid({
         <thead className="sticky top-0 z-20">
           <tr>
             <th
-              className="sticky left-0 z-30 bg-lv2 border-b border-r border-s2 text-[10px] text-sub2 font-normal px-2 py-1.5 text-left"
+              className="sticky left-0 z-30 bg-lv2 border-b border-r border-s2 text-xs text-sub2 font-normal px-2 py-1.5 text-left"
               style={{ width: rowLabelWidth, minWidth: rowLabelWidth }}
             >
               試合
@@ -310,7 +310,7 @@ export default function SheetGrid({
                     else { setAnchor({ r, c: 0 }); setHead({ r, c: columns.length - 1 }) }
                     focusInput()
                   }}
-                  className={`sticky left-0 z-10 border-b border-r border-s2 text-[11px] px-2 py-1 cursor-pointer transition-colors ${
+                  className={`sticky left-0 z-10 border-b border-r border-s2 text-xs px-2 py-1 cursor-pointer transition-colors ${
                     rowSelected ? 'bg-theme/20 text-theme' : 'bg-lv2 text-sub1 hover:bg-s2'
                   }`}
                   style={{ width: rowLabelWidth, minWidth: rowLabelWidth }}

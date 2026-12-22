@@ -98,7 +98,7 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
     run(async () => supabase.from('teams').delete().eq('id', team.id), '削除に失敗しました')
 
   const inputClass = 'w-full min-w-0 min-h-11 border border-s2 rounded-lg px-3 py-2 text-sm bg-lv1 text-main placeholder-sub2 focus:outline-none focus:ring-2 focus:ring-theme'
-  const smallBtn = 'shrink-0 text-xs min-h-9 px-3 rounded-lg border border-s2 text-sub1 hover:bg-lv2 disabled:opacity-40 btn'
+  const smallBtn = 'shrink-0 text-xs min-h-11 px-3 rounded-lg border border-s2 text-sub1 hover:bg-lv2 disabled:opacity-40 btn'
 
   return (
     <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-4 space-y-4">
@@ -138,10 +138,10 @@ export default function TeamManager({ supabase, userId }: { supabase: SupabaseCl
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-medium text-main truncate">{t.name}</span>
                       {t.is_default && (
-                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-theme text-on-theme">既定</span>
+                        <span className="shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded bg-theme text-on-theme">既定</span>
                       )}
                       {archived && (
-                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-neu text-neu-t">退団</span>
+                        <span className="shrink-0 text-xs font-semibold px-1.5 py-0.5 rounded bg-neu text-neu-t">退団</span>
                       )}
                       <span className="ml-auto shrink-0 text-xs text-sub2 tabular-nums">{gameCount}試合</span>
                     </div>

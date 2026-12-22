@@ -1,3 +1,4 @@
+import type { RecordIconName } from '@/lib/record-icons'
 import { calcBattingStats } from './stats'
 import type { AtBat, BattingStats, Game } from './supabase/types'
 
@@ -25,7 +26,7 @@ export type MilestoneKind = 'count' | 'rate'
 export interface NextMilestone {
   id: string
   label: string
-  emoji: string
+  icon: RecordIconName
   kind: MilestoneKind
   current: number
   target: number
@@ -112,12 +113,12 @@ export function computeNextMilestones(
 ): NextMilestone[] {
   const out: NextMilestone[] = []
 
-  const counts: { id: string; emoji: string; unit: string; value: number; key: string; paceKey: keyof Pace | null }[] = [
-    { id: 'hits', emoji: '🎯', unit: '本',   value: stats.hits, key: 'hits', paceKey: 'hits' },
-    { id: 'hrs',  emoji: '💪', unit: '本',   value: stats.hrs,  key: 'hrs',  paceKey: 'hrs'  },
-    { id: 'rbi',  emoji: '⚡', unit: '打点', value: stats.rbi,  key: 'rbi',  paceKey: 'rbi'  },
-    { id: 'sb',   emoji: '💨', unit: '個',   value: stats.sb,   key: 'sb',   paceKey: 'sb'   },
-    { id: 'pa',   emoji: '📋', unit: '打席', value: stats.pa,   key: 'pa',   paceKey: null   },
+  const counts: { id: string; icon: RecordIconName; unit: string; value: number; key: string; paceKey: keyof Pace | null }[] = [
+    { id: 'hits', icon: 'target', unit: '本',   value: stats.hits, key: 'hits', paceKey: 'hits' },
+    { id: 'hrs',  icon: 'power', unit: '本',   value: stats.hrs,  key: 'hrs',  paceKey: 'hrs'  },
+    { id: 'rbi',  icon: 'bolt', unit: '打点', value: stats.rbi,  key: 'rbi',  paceKey: 'rbi'  },
+    { id: 'sb',   icon: 'speed', unit: '個',   value: stats.sb,   key: 'sb',   paceKey: 'sb'   },
+    { id: 'pa',   icon: 'list', unit: '打席', value: stats.pa,   key: 'pa',   paceKey: null   },
   ]
 
   const LABELS: Record<string, string> = {
@@ -135,7 +136,7 @@ export function computeNextMilestones(
       id: `season_${c.id}`,
       // 「今季10安打」のように単位を重ねない（単位は残り表示側で使う）
       label: `今季${target}${LABELS[c.key]}`,
-      emoji: c.emoji,
+      icon: c.icon,
       kind: 'count',
       current: c.value,
       target,
@@ -154,7 +155,7 @@ export function computeNextMilestones(
         out.push({
           id: 'season_avg',
           label: `今季打率${target.toFixed(3).replace(/^0/, '')}`,
-          emoji: '🏆',
+          icon: 'trophy',
           kind: 'rate',
           current: stats.avg,
           target,
@@ -170,7 +171,7 @@ export function computeNextMilestones(
         out.push({
           id: 'season_ops',
           label: `今季OPS${target.toFixed(3).replace(/^0/, '')}`,
-          emoji: '📈',
+          icon: 'trend',
           kind: 'rate',
           current: stats.ops,
           target,
@@ -332,7 +333,7 @@ export function computeCareerBests(
 // ────────────────────────────────────────────────
 export interface Recommendation {
   id: string
-  emoji: string
+  icon: RecordIconName
   title: string
   detail: string
   gamesNeeded: number
@@ -353,11 +354,11 @@ export function computeRecommendations(
 
   const pastSeasons = seasons.filter(s => s.season !== currentSeason)
 
-  const defs: { key: keyof Pace & string; label: string; unit: string; emoji: string; current: number; pick: (s: BattingStats) => number }[] = [
-    { key: 'hits', label: '安打',   unit: '本',   emoji: '🎯', current: currentStats.hits, pick: s => s.hits },
-    { key: 'hrs',  label: '本塁打', unit: '本',   emoji: '💪', current: currentStats.hrs,  pick: s => s.hrs  },
-    { key: 'rbi',  label: '打点',   unit: '打点', emoji: '⚡', current: currentStats.rbi,  pick: s => s.rbi  },
-    { key: 'sb',   label: '盗塁',   unit: '個',   emoji: '💨', current: currentStats.sb,   pick: s => s.sb   },
+  const defs: { key: keyof Pace & string; label: string; unit: string; icon: RecordIconName; current: number; pick: (s: BattingStats) => number }[] = [
+    { key: 'hits', label: '安打',   unit: '本',   icon: 'target', current: currentStats.hits, pick: s => s.hits },
+    { key: 'hrs',  label: '本塁打', unit: '本',   icon: 'power', current: currentStats.hrs,  pick: s => s.hrs  },
+    { key: 'rbi',  label: '打点',   unit: '打点', icon: 'bolt', current: currentStats.rbi,  pick: s => s.rbi  },
+    { key: 'sb',   label: '盗塁',   unit: '個',   icon: 'speed', current: currentStats.sb,   pick: s => s.sb   },
   ]
 
   for (const d of defs) {
@@ -376,7 +377,7 @@ export function computeRecommendations(
       if (gamesNeeded <= REACHABLE_GAMES) {
         out.push({
           id: `beat_season_${d.key}`,
-          emoji: d.emoji,
+          icon: d.icon,
           title: `シーズン最多${d.label}の更新`,
           detail: `あと${remaining}${d.unit}（自己最高 ${pastBest}${d.unit}）— 直近ペース ${perGame.toFixed(1)}${d.unit}/試合 なら約${gamesNeeded}試合`,
           gamesNeeded,
@@ -387,9 +388,9 @@ export function computeRecommendations(
   }
 
   // 1試合記録の更新（シーズンが1つしかないユーザーでも成立する提案）
-  const singleGame: { key: 'hits' | 'rbi'; label: string; unit: string; emoji: string; best: CareerBests['mostHitsInGame'] }[] = [
-    { key: 'hits', label: '1試合最多安打', unit: '本',   emoji: '🎯', best: careerBests.mostHitsInGame },
-    { key: 'rbi',  label: '1試合最多打点', unit: '打点', emoji: '⚡', best: careerBests.mostRbiInGame  },
+  const singleGame: { key: 'hits' | 'rbi'; label: string; unit: string; icon: RecordIconName; best: CareerBests['mostHitsInGame'] }[] = [
+    { key: 'hits', label: '1試合最多安打', unit: '本',   icon: 'target', best: careerBests.mostHitsInGame },
+    { key: 'rbi',  label: '1試合最多打点', unit: '打点', icon: 'bolt', best: careerBests.mostRbiInGame  },
   ]
   for (const sg of singleGame) {
     if (!sg.best || sg.best.value <= 0) continue
@@ -399,7 +400,7 @@ export function computeRecommendations(
     if (perGame >= sg.best.value / 2) {
       out.push({
         id: `single_${sg.key}`,
-        emoji: sg.emoji,
+        icon: sg.icon,
         title: `${sg.label}の更新`,
         detail: `1試合${sg.best.value + 1}${sg.unit}で自己最高を更新（現在の自己最高 ${sg.best.value}${sg.unit}・直近ペース ${perGame.toFixed(1)}${sg.unit}/試合）`,
         gamesNeeded: 1,
@@ -419,7 +420,7 @@ export function computeRecommendations(
         if (gamesNeeded <= REACHABLE_GAMES) {
           out.push({
             id: 'beat_season_avg',
-            emoji: '🏆',
+            icon: 'trophy',
             title: 'シーズン最高打率の更新',
             detail: `連続${need}安打で到達（自己最高 ${pastBestAvg.toFixed(3).replace(/^0/, '')}）`,
             gamesNeeded,
@@ -435,7 +436,7 @@ export function computeRecommendations(
     if (remaining > 0 && remaining <= 5) {
       out.push({
         id: 'beat_streak',
-        emoji: '🔥',
+        icon: 'flame',
         title: '最長連続試合安打の更新',
         detail: `${careerBests.currentHitStreak}試合継続中 — あと${remaining}試合で自己最長（${careerBests.longestHitStreak}試合）を更新`,
         gamesNeeded: remaining,

@@ -4,6 +4,7 @@
 //  - 全体サマリー：主要指標（打率・OPS・防御率・チーム勝率）、実績バッジ
 //  - 投手分析：登板結果の内訳、対戦相手別の投手成績
 // どれも今あるデータから計算するだけ（DB 変更なし）。
+import RecordIcon from '@/app/(protected)/_components/ui/RecordIcon'
 import StatCard from '@/app/(protected)/_components/ui/StatCard'
 import { BADGES } from '@/lib/badges'
 import { calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
@@ -39,12 +40,12 @@ export function BadgesCard({ stats }: { stats: BattingStats }) {
       <div className="flex flex-wrap gap-1.5">
         {earned.map(b => (
           <span key={b.id} className="flex items-center gap-1 text-xs bg-pos text-pos-t rounded-full px-2.5 py-1 font-medium">
-            <span aria-hidden>{b.emoji}</span><span>{b.label}</span>
+            <RecordIcon name={b.icon} className="w-3.5 h-3.5" /><span>{b.label}</span>
           </span>
         ))}
         {rest.map(b => (
           <span key={b.id} className="flex items-center gap-1 text-xs bg-lv2 border border-s2 rounded-full px-2.5 py-1 text-sub2">
-            <span aria-hidden className="opacity-40">{b.emoji}</span><span>{b.label}</span>
+            <RecordIcon name={b.icon} className="w-3.5 h-3.5 opacity-50" /><span>{b.label}</span>
           </span>
         ))}
       </div>
@@ -78,7 +79,7 @@ export function PitchingResultBreakdown({ pitchingStats }: { pitchingStats: Pitc
         {rows.map(r => (
           <li key={r.key} className="min-w-0">
             <div className="text-lg font-bold text-main tabular-nums">{r.n}</div>
-            <div className="text-[11px] text-sub2 flex items-center justify-center gap-1 truncate">
+            <div className="text-xs text-sub2 flex items-center justify-center gap-1 truncate">
               <span className={`inline-block w-2 h-2 rounded-full ${r.tone}`} aria-hidden />{r.label}
             </div>
           </li>
