@@ -19,7 +19,7 @@ const INPUT  = 'w-full border border-s2 rounded-lg px-3 py-2 min-h-11 text-base 
 const LABEL  = 'block text-sm font-medium text-main mb-1'
 const LABEL2 = 'block text-sm font-medium text-main mb-2'
 
-// R-5: 直前に登録した試合日を覚えるための localStorage キー
+// R-5: 直前に登録した試合日を覚えるための localStorage キー。同じ日に続けて登録するときだけ使う
 const LAST_DATE_STORAGE_KEY = 'games_last_registered_date'
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -27,10 +27,10 @@ function loadInitialGameDate(): string {
   const today = todayJst()
   if (typeof window === 'undefined') return today
   try {
-    const saved = window.localStorage.getItem(LAST_DATE_STORAGE_KEY)
-    if (saved && DATE_PATTERN.test(saved)) return saved
+    const saved = JSON.parse(window.localStorage.getItem(LAST_DATE_STORAGE_KEY) ?? 'null') as { date?: string; savedOn?: string } | null
+    if (saved?.savedOn === today && DATE_PATTERN.test(saved.date ?? '')) return saved.date!
   } catch {
-    // localStorage が利用不可（プライベートモード等）の場合はフォールバック
+    // localStorage が使えない・以前の形式（日付だけ）のときは今日にする
   }
   return today
 }
@@ -64,7 +64,7 @@ export default function NewGamePage() {
   useEffect(() => { if (!teamId && defaultId) setTeamId(defaultId) }, [defaultId, teamId])
   const [pastStadiums, setPastStadiums] = useState<string[]>([])
 
-  // R-5: 初期試合日は localStorage の前回登録日を復元（無ければ今日）
+  // R-5: 初期の試合日は今日。同じ日に続けて登録するときは、直前に登録した試合日
   const [form, setForm] = useState(emptyForm)
 
   // U-8: 入力中の下書き。id は端末で決めた試合の ID（再送しても同じ試合になる）。複製は別の下書きにする
@@ -194,9 +194,9 @@ export default function NewGamePage() {
     // U-8: 圏外をログイン切れと取り違えてログイン画面へ移ると入力が消えるため、画面は移さない
     if (!res.ok) { setSaveFailure(res.reason); setLoading(false); return }
     clearDraft(draftKey)
-    // R-5: 登録成功時のみ試合日を localStorage に保存（次回登録のデフォルト値に使用）
+    // R-5: 登録できたときだけ、試合日と登録した日を残す（同じ日に続けて登録するときの初期値）
     try {
-      window.localStorage.setItem(LAST_DATE_STORAGE_KEY, form.game_date)
+      window.localStorage.setItem(LAST_DATE_STORAGE_KEY, JSON.stringify({ date: form.game_date, savedOn: todayJst() }))
     } catch {
       // localStorage が使えない環境（プライベートモード等）は無視
     }
