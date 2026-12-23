@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useState, useRef, useContext } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { signOutAndClear } from '@/lib/sign-out'
+import { openLoginAfterSignOut, signOutAndClear } from '@/lib/sign-out'
 import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
 import { getLocalUserId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { User } from '@/lib/supabase/types'
@@ -26,12 +25,13 @@ export default function SettingsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
   const { theme, setTheme } = useContext(ThemeContext)
-  const router = useRouter()
 
   const currentYear = currentYearJst()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  // 通信できず、この端末からだけログアウトした
+  const [signedOutHere, setSignedOutHere] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [saved, setSaved] = useState(false)
   const [name, setName] = useState('')
@@ -80,9 +80,17 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     setLoggingOut(true)
-    await signOutAndClear(supabase)
-    router.push('/login')
+    const { everywhere } = await signOutAndClear(supabase)
+    if (everywhere) openLoginAfterSignOut()
+    else setSignedOutHere(true)
   }
+
+  // 圏外ではログイン画面を開けないので、電波が戻ったら移る
+  useEffect(() => {
+    if (!signedOutHere) return
+    window.addEventListener('online', openLoginAfterSignOut)
+    return () => window.removeEventListener('online', openLoginAfterSignOut)
+  }, [signedOutHere])
 
   const handleSave = async () => {
     setSaving(true)
@@ -100,6 +108,19 @@ export default function SettingsPage() {
       setTimeout(() => setSaved(false), 3000)
     }
     setSaving(false)
+  }
+
+  // メニューや前の画面に触れないよう、全体を覆う
+  if (signedOutHere) {
+    return (
+      <div role="alert" className="fixed inset-0 z-[90] bg-lv2 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-lg font-bold text-main">この端末からログアウトしました</p>
+        <p className="max-w-xs text-sm text-sub1">電波が届かなかったため、ほかの端末はログインしたままです。電波が戻ると、ログイン画面に移ります。</p>
+        <button type="button" onClick={openLoginAfterSignOut} className="btn min-h-11 px-5 rounded-xl bg-theme text-on-theme text-sm font-semibold">
+          ログイン画面へ
+        </button>
+      </div>
+    )
   }
 
   if (loading) {
