@@ -110,6 +110,8 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
               const gb = games.find(g => g.id === b.game_id)
               return (ga?.game_date ?? '').localeCompare(gb?.game_date ?? '')
             })
+            // 年をまたぐときは、同じ月日の登板を区別できるように年も付ける
+            const multiYear = new Set(sortedPitching.map(ps => games.find(g => g.id === ps.game_id)?.game_date.slice(0, 4))).size > 1
             const eraData = sortedPitching.reduce((acc, ps) => {
               const prev = acc[acc.length - 1]
               const totalER = (prev?.totalER ?? 0) + ps.earned_runs
@@ -119,7 +121,7 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                 ? parseFloat(((ps.earned_runs * 21) / ps.innings_pitched).toFixed(2))
                 : null
               const g = games.find(gm => gm.id === ps.game_id)
-              return [...acc, { date: g ? formatDate(g.game_date) : '', era, gameEra, totalER, totalIP }]
+              return [...acc, { date: g ? (multiYear ? `${g.game_date.slice(2, 4)}/` : '') + formatDate(g.game_date) : '', era, gameEra, totalER, totalIP }]
             }, [] as { date: string; era: number; gameEra: number | null; totalER: number; totalIP: number }[])
 
             return (

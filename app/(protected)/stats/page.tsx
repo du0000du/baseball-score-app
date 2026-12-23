@@ -9,12 +9,14 @@ import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/
 import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbackNotice'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
 import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
-import { BadgesCard, PitchingByOpponent, PitchingResultBreakdown, SummaryKpis } from './_AnalysisSections'
+import { BadgesCard, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { safeLoad } from '@/lib/safe-write'
 import { STATS_SEASON_KEY, autoSeason, currentYearJst, loadDefaultSeason, seasonOptions } from '@/lib/season'
 import { MonthlyHittingCard, StadiumHrCard } from './_HittingInsights'
+import PitchingInsights, { type PitchingAnalysis } from './_PitchingInsights'
+import { toOutings } from '@/lib/pitching-insights'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { RESULT_TYPE_LABELS, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supabase/types'
@@ -211,6 +213,8 @@ export default function StatsPage() {
   const [battingView, setBattingView] = useState<BattingView>('season')
   const [analyticsView, setAnalyticsView] = useState<AnalyticsView>('summary')
   const [battingAnalysis, setBattingAnalysis] = useState<BattingAnalysis>('breakdown')
+  const [pitchingAnalysis, setPitchingAnalysis] = useState<PitchingAnalysis>('breakdown')
+  const changePitchingAnalysis = (v: PitchingAnalysis) => { setPitchingAnalysis(v); sessionStorage.setItem('baseball_stats_pitching_analysis', v) }
   const changeBattingAnalysis = (v: BattingAnalysis) => { setBattingAnalysis(v); sessionStorage.setItem('baseball_stats_batting_analysis', v) }
   const [pitchingView, setPitchingView] = useState<PitchingView>('season')
   const changeBattingView = (v: BattingView) => { setBattingView(v); sessionStorage.setItem('baseball_stats_batting_view', v) }
@@ -270,6 +274,8 @@ export default function StatsPage() {
     else if (av === 'direction' || av === 'spray') { setAnalyticsView('batting'); setBattingAnalysis('hits') }
     const ba = sessionStorage.getItem('baseball_stats_batting_analysis')
     if (ba === 'breakdown' || ba === 'trend' || ba === 'conditions' || ba === 'hits') setBattingAnalysis(ba)
+    const pa = sessionStorage.getItem('baseball_stats_pitching_analysis')
+    if (pa === 'breakdown' || pa === 'quality' || pa === 'trend' || pa === 'conditions') setPitchingAnalysis(pa)
     // 通算選択も復元する
     // 優先順: このタブで選んだ年 → 設定で保存した年 → 自動（下の effect で決める）
     const savedSeason = sessionStorage.getItem(STATS_SEASON_KEY)
@@ -553,8 +559,8 @@ export default function StatsPage() {
   // U-6b: 年度別を開いたら全シーズン分を1度だけ読み込む（旧 /stats/yearly と同じ取り方）
   const needYearly = (tab === 'batting' && battingView === 'yearly') || (tab === 'pitching' && pitchingView === 'yearly')
   // U-6c: 全体サマリーの「年度別チーム戦績」でも全シーズン分を使う
-  // 「月別の打率とHR」「球場別HRランキング」でも全シーズン分を使う
-  const needYearlyData = needYearly || (tab === 'analytics' && (analyticsView === 'summary'
+  // 「月別の打率とHR」「球場別HRランキング」と投手分析でも全シーズン分を使う
+  const needYearlyData = needYearly || (tab === 'analytics' && (analyticsView === 'summary' || analyticsView === 'pitching'
     || (analyticsView === 'batting' && (battingAnalysis === 'trend' || battingAnalysis === 'conditions'))))
   useEffect(() => {
     if (!needYearlyData || yearlyRaw || yearlyLoading) return
@@ -869,6 +875,15 @@ export default function StatsPage() {
           value={analyticsView}
           onChange={changeAnalyticsView}
           options={[{ value: 'summary', label: '全体サマリー' }, { value: 'batting', label: '打撃分析' }, { value: 'pitching', label: '投手分析' }]}
+        />
+      )}
+      {!loading && tab === 'analytics' && analyticsView === 'pitching' && (
+        <SegmentedControl<PitchingAnalysis>
+          ariaLabel="投手分析の区分"
+          size="sm"
+          value={pitchingAnalysis}
+          onChange={changePitchingAnalysis}
+          options={[{ value: 'breakdown', label: '内訳' }, { value: 'quality', label: '投球内容' }, { value: 'trend', label: '推移' }, { value: 'conditions', label: '条件別' }]}
         />
       )}
       {!loading && tab === 'analytics' && analyticsView === 'batting' && (
@@ -1351,14 +1366,16 @@ export default function StatsPage() {
             )
           )}
           {tab === 'analytics' && analyticsView === 'pitching' && (
-            pitchingStats.length === 0 ? (
-              <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-12 text-center text-sub2">投手成績が登録されていません</div>
-            ) : (
-              <div className="space-y-4">
-                <PitchingResultBreakdown pitchingStats={pitchingStats} />
-                <AnalyticsTab part="pitching" games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
-                <PitchingByOpponent pitchingStats={pitchingStats} games={games} />
-              </div>
+            !yearlyRaw ? insightLoading : (
+              <PitchingInsights
+                view={pitchingAnalysis}
+                career={toOutings(yearlyRaw.pitching, filterByTeam(yearlyRaw.games, teamFilter))}
+                selected={toOutings(pitchingStats, games)}
+                scopeLabel={insightProps.scopeLabel}
+                renderEraTrend={outings => (
+                  <AnalyticsTab part="pitching" games={yearlyRaw.games} stats={stats} pitchingStats={outings.map(o => o.ps)} allAtBats={allAtBats} season={season} />
+                )}
+              />
             )
           )}
 
