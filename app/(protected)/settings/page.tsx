@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useState, useRef, useContext } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { signOutAndClear } from '@/lib/sign-out'
+import { openLoginAfterSignOut, signOutAndClear } from '@/lib/sign-out'
 import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
 import { getLocalUserId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
 import type { User } from '@/lib/supabase/types'
 import { ThemeContext } from '@/app/(protected)/_components/ThemeProvider'
 import type { Theme } from '@/app/(protected)/_components/ThemeProvider'
+import { currentYearJst, loadDefaultSeason, saveDefaultSeason, seasonOptions } from '@/lib/season'
 import TeamManager from './_TeamManager'
 import Link from 'next/link'
 import { Check, ChevronRight, LogOut } from 'lucide-react'
@@ -25,19 +25,20 @@ export default function SettingsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
   const { theme, setTheme } = useContext(ThemeContext)
-  const router = useRouter()
 
-  const currentYear = new Date().getFullYear()
+  const currentYear = currentYearJst()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  // 通信できず、この端末からだけログアウトした
+  const [signedOutHere, setSignedOutHere] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [saved, setSaved] = useState(false)
   const [name, setName] = useState('')
   const [userId, setUserId] = useState<string | null>(null)
   const [position, setPosition] = useState('')
   const [availableSeasons, setAvailableSeasons] = useState<number[]>([])
-  const [defaultSeason, setDefaultSeason] = useState<number>(currentYear)
+  const [defaultSeason, setDefaultSeason] = useState<number | null>(null)
   const [seasonSaved, setSeasonSaved] = useState(false)
   const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -67,17 +68,9 @@ export default function SettingsPage() {
         setPosition(profile.position ?? '')
       }
       if (gamesData) {
-        const seasons = Array.from(new Set((gamesData as { season: number }[]).map(g => g.season)))
-          .filter(Boolean)
-          .sort((a, b) => b - a)
-        if (!seasons.includes(currentYear)) seasons.unshift(currentYear)
-        setAvailableSeasons(seasons)
+        setAvailableSeasons(seasonOptions((gamesData as { season: number }[]).map(g => g.season), currentYear))
       }
-      const savedSeason = localStorage.getItem('baseball_stats_season')
-      if (savedSeason && savedSeason !== 'all') {
-        const parsed = parseInt(savedSeason)
-        if (!isNaN(parsed)) setDefaultSeason(parsed)
-      }
+      setDefaultSeason(loadDefaultSeason())
       const storedTarget = localStorage.getItem('baseball_target_avg')
       if (storedTarget) setTargetAvg(storedTarget)
       setLoading(false)
@@ -87,9 +80,17 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     setLoggingOut(true)
-    await signOutAndClear(supabase)
-    router.push('/login')
+    const { everywhere } = await signOutAndClear(supabase)
+    if (everywhere) openLoginAfterSignOut()
+    else setSignedOutHere(true)
   }
+
+  // 圏外ではログイン画面を開けないので、電波が戻ったら移る
+  useEffect(() => {
+    if (!signedOutHere) return
+    window.addEventListener('online', openLoginAfterSignOut)
+    return () => window.removeEventListener('online', openLoginAfterSignOut)
+  }, [signedOutHere])
 
   const handleSave = async () => {
     setSaving(true)
@@ -107,6 +108,19 @@ export default function SettingsPage() {
       setTimeout(() => setSaved(false), 3000)
     }
     setSaving(false)
+  }
+
+  // メニューや前の画面に触れないよう、全体を覆う
+  if (signedOutHere) {
+    return (
+      <div role="alert" className="fixed inset-0 z-[90] bg-lv2 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-lg font-bold text-main">この端末からログアウトしました</p>
+        <p className="max-w-xs text-sm text-sub1">電波が届かなかったため、ほかの端末はログインしたままです。電波が戻ると、ログイン画面に移ります。</p>
+        <button type="button" onClick={openLoginAfterSignOut} className="btn min-h-11 px-5 rounded-xl bg-theme text-on-theme text-sm font-semibold">
+          ログイン画面へ
+        </button>
+      </div>
+    )
   }
 
   if (loading) {
@@ -132,9 +146,9 @@ export default function SettingsPage() {
   )
 
   // U-7b: シーズンは選んだ時点で保存（以前の「保存」「◯年シーズン開始」の2ボタンをやめた）
-  const saveSeason = (y: number) => {
+  const saveSeason = (y: number | null) => {
     setDefaultSeason(y)
-    localStorage.setItem('baseball_stats_season', String(y))
+    saveDefaultSeason(y)
     setSeasonSaved(true)
     setTimeout(() => setSeasonSaved(false), 2000)
   }
@@ -236,10 +250,11 @@ export default function SettingsPage() {
             <label htmlFor="default-season" className={labelClass}>最初に表示するシーズン</label>
             <select
               id="default-season"
-              value={defaultSeason}
-              onChange={(e) => saveSeason(parseInt(e.target.value))}
+              value={defaultSeason ?? 'auto'}
+              onChange={(e) => saveSeason(e.target.value === 'auto' ? null : parseInt(e.target.value))}
               className={inputClass}
             >
+              <option value="auto">自動（最新のシーズン）</option>
               {availableSeasons.map(y => (
                 <option key={y} value={y}>{y}年{y === currentYear ? '（今年）' : ''}</option>
               ))}

@@ -12,7 +12,9 @@ import DashboardMilestoneToast from '@/app/(protected)/_components/DashboardMile
 import WelcomeGuide from '@/app/(protected)/_components/WelcomeGuide'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import StatCard from '@/app/(protected)/_components/ui/StatCard'
+import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbackNotice'
 import { BADGES } from '@/lib/badges'
+import { autoSeason, currentYearJst, seasonOptions } from '@/lib/season'
 import SectionCard from '@/app/(protected)/_components/ui/SectionCard'
 import { BarChart3, ChevronRight, TriangleAlert } from 'lucide-react'
 import { cookies } from 'next/headers'
@@ -88,18 +90,16 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const searchParams = await props.searchParams
   // PERF-8: layout と同一リクエスト内なのでキャッシュ済みの user を再利用（往復ゼロ）
   const [supabase, user] = await Promise.all([createClient(), getCachedUser()])
-  const currentYear = new Date().getFullYear()
-  // M7-1: URL searchParam でシーズン切り替え（デフォルト: 当年）
-  const displayYear = searchParams.year ? parseInt(searchParams.year) : currentYear
+  const currentYear = currentYearJst()
 
   // PERF-1: 依存関係のない3クエリを並列化（従来は逐次awaitで4往復）
   // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
   //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
-  // B-4: 投手成績はチームで絞るため games.team_id も取得し、絞り込みはメモリ上で行う
-  const [{ data: profile, error: profileError }, { data: careerGamesData, error: careerGamesError }, { data: pitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
+  // B-4: 投手成績はチームとシーズンで絞るため games の列も取得し、絞り込みはメモリ上で行う
+  const [{ data: profile, error: profileError }, { data: careerGamesData, error: careerGamesError }, { data: allPitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
     supabase.from('games').select('*, at_bats(*), pitching_stats(id)').eq('user_id', user!.id).order('game_date', { ascending: true }),
-    supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.season', displayYear).eq('games.user_id', user!.id),
+    supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.user_id', user!.id),
     supabase.from('teams').select('id, name, is_default, status').eq('user_id', user!.id)
       .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
     cookies(),
@@ -119,6 +119,12 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // B-4: チームを選んでいるときは、そのチームの試合だけで全ての集計を行う
   const allCareerGames = (careerGamesData ?? []) as GameWithAtBats[]
   const careerGames = filterByTeam(allCareerGames, teamFilter)
+  // M7-1: URL の ?year= で切り替え。指定がなければ今年、今年の試合がまだなければ一番新しいシーズン（チームの選択では変えない）
+  const seasons = allCareerGames.map(g => g.season)
+  const requestedYear = parseInt(searchParams.year ?? '')
+  const isAutoYear = Number.isNaN(requestedYear)
+  const displayYear = isAutoYear ? autoSeason(seasons, currentYear) : requestedYear
+  const pitchingData = (allPitchingData ?? []).filter((p: { games?: { season?: number } }) => p.games?.season === displayYear)
   // U-12: 打席も投手成績も「出場なし」も1件もなければ、はじめての人とみなす。③で開くのは一番新しい試合
   const showWelcome = !careerGamesError && allCareerGames.every(g => g.at_bats.length === 0 && !g.pitching_stats?.length && !g.did_not_play)
   const firstGame = allCareerGames[allCareerGames.length - 1] ?? null
@@ -140,8 +146,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const winRate = (wins + losses) > 0 ? (wins / (wins + losses)).toFixed(3).replace(/^0/, '') : '---'
 
   const pitchingStats = (isAllTeams
-    ? (pitchingData ?? [])
-    : (pitchingData ?? []).filter((p: { games?: { team_id?: string } }) => p.games?.team_id === teamFilter)) as PitchingStat[]
+    ? pitchingData
+    : pitchingData.filter((p: { games?: { team_id?: string } }) => p.games?.team_id === teamFilter)) as PitchingStat[]
   const pStats = calcPitchingStats(pitchingStats)
 
   // M8-6: 直近2登板（typedGames は game_date desc 順なので先頭から検索）
@@ -241,6 +247,8 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // 未入力のお知らせと、試合がない年の表示
   const notices = (
     <>
+      {isAutoYear && displayYear !== currentYear && <SeasonFallbackNotice currentYear={currentYear} shownYear={displayYear} />}
+
       {/* P-3: 打席未入力の試合 */}
       {unrecordedCount > 0 && (
         <Link href={`/games?record=unrecorded&period=${displayYear}`} className="flex items-center gap-2 min-h-11 px-4 rounded-xl bg-neu text-neu-t text-sm font-medium">
@@ -270,7 +278,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
       {/* ① 見出し：シーズンとチームを選ぶ（U-4: 選択欄そのものを見出しにして1行に収める） */}
       <h1 className="sr-only">ホーム（{displayYear}年{selectedTeamName ? `・${selectedTeamName}` : ''}）</h1>
       <div className="flex items-center gap-2 min-h-11">
-        <DashboardSeasonSelector compact currentYear={currentYear} selectedYear={displayYear} />
+        <DashboardSeasonSelector compact years={seasonOptions(seasons, currentYear, displayYear)} selectedYear={displayYear} />
         {/* B-4: チーム切り替え（チームが2つ以上のときだけ表示） */}
         <TeamSwitcher compact teams={teams} selected={teamFilter} />
         {!multiTeam && typedProfile?.team_name && (
