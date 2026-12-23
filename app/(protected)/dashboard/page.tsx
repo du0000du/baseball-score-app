@@ -21,6 +21,7 @@ import { cookies } from 'next/headers'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import type { Team } from '@/lib/supabase/types'
 import {
+  MIN_PA_FOR_RATE,
   aggregateBySeason,
   calcRecentPace,
   computeCareerBests,
@@ -221,10 +222,12 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const seasonBests  = computeSeasonBests(seasonAggs, displayYear)
   // ペースは表示中シーズンの直近5試合から（typedGames は新しい順）
   const recentPace   = calcRecentPace(typedGames, 5)
-  const nextMilestones = computeNextMilestones(stats, recentPace, 4)
-  const recommendations = computeRecommendations(
-    stats, seasonAggs, displayYear, careerBests, recentPace, 3,
-  )
+  // 終わったシーズンは、これから伸びないので「次のマイルストーン」「狙える記録」を出さない
+  const isCurrentSeason = displayYear === currentYear
+  const nextMilestones = isCurrentSeason ? computeNextMilestones(stats, recentPace, 4) : []
+  const recommendations = isCurrentSeason
+    ? computeRecommendations(stats, seasonAggs, displayYear, careerBests, recentPace, 3)
+    : []
 
   const hasPersonalBests = careerStats.pa > 0
 
@@ -447,7 +450,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
                         )
                       })}
                     </div>
-                    <p className="text-xs text-sub2 mt-2">打率とOPSは20打席以上のシーズンのみを比較対象にしています</p>
+                    <p className="text-xs text-sub2 mt-2">打率とOPSは{MIN_PA_FOR_RATE}打席以上のシーズンのみを比較対象にしています</p>
                   </div>
                 )}
 

@@ -14,6 +14,7 @@ import { CODE_LEGEND, countsAsAtBat, formatAtBatCode, parseAtBatCode } from '@/l
 import { atBatCells, buildAtBatWrites, rowSignature } from '@/lib/bulk-stats-save'
 import { getLocalUserId, newId, safeLoad, safeWrite, type SaveFailure, type SaveResult } from '@/lib/safe-write'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
+import { autoSeason, currentYearJst, seasonOptions } from '@/lib/season'
 import { DraftRestored, LoadError, SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
 import SheetGrid from './_SheetGrid'
 import type { SheetColumn, SheetRow } from './_SheetGrid'
@@ -130,9 +131,11 @@ function normFlag(raw: string): string {
 export default function BulkStatsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
-  const currentYear = new Date().getFullYear()
+  const currentYear = currentYearJst()
 
-  const [season, setSeason] = useState<number | 'all'>(currentYear)
+  // null = まだ決まっていない。最初は、今年の試合がなければ一番新しいシーズンにする
+  const [season, setSeason] = useState<number | 'all' | null>(null)
+  const [seasons, setSeasons] = useState<number[]>([])
   const [tab, setTab] = useState<Tab>('batting')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -167,6 +170,7 @@ export default function BulkStatsPage() {
 
   // ── 読み込み ──
   const load = useCallback(async ({ afterSave = false }: { afterSave?: boolean } = {}) => {
+    if (season === null) return
     const seq = ++loadSeqRef.current
     setLoading(true)
     setLoadFailed(false)
@@ -258,6 +262,32 @@ export default function BulkStatsPage() {
   }, [supabase, season])
 
   useEffect(() => { load() }, [load])
+
+  // 試合がある年を読み、最初の年を決める。年を決める前に読めなければ、読み込みの失敗として知らせる
+  const [seasonsRetry, setSeasonsRetry] = useState(0)
+  useEffect(() => {
+    let stale = false
+    safeLoad(Promise.all([supabase.from('games').select('season')]))
+      .then(([{ data }]) => {
+        if (stale) return
+        const list = ((data ?? []) as { season: number }[]).map(g => g.season)
+        setSeasons(list)
+        setSeason(prev => prev ?? autoSeason(list, currentYear))
+      })
+      .catch(() => {
+        // 年を自分で選んだあとなら、表の読み込みは load に任せる
+        if (stale || loadSeqRef.current > 0) return
+        setLoadFailed(true)
+        setLoading(false)
+      })
+    return () => { stale = true }
+  }, [supabase, currentYear, seasonsRetry])
+  const retryLoad = () => {
+    if (season !== null) { load(); return }
+    setLoading(true)
+    setLoadFailed(false)
+    setSeasonsRetry(n => n + 1)
+  }
 
   // ── 列定義 ──
   const batColumns: SheetColumn[] = useMemo(() => {
@@ -558,7 +588,7 @@ export default function BulkStatsPage() {
     )
   }
 
-  const years = Array.from({ length: 6 }, (_, i) => currentYear - i)
+  const years = seasonOptions(seasons, currentYear, typeof season === 'number' ? season : undefined)
 
   // 合計サマリー
   const totalSummary = useMemo(() => {
@@ -583,7 +613,8 @@ export default function BulkStatsPage() {
         <BackLink />
         <h1 className="text-xl font-bold text-accent">成績をまとめて編集</h1>
         <select
-          value={season}
+          aria-label="シーズン"
+          value={season ?? currentYear}
           onChange={e => setSeason(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
           className="ml-auto border border-s2 rounded-lg px-3 min-h-11 text-sm bg-lv1 text-main focus:outline-none focus:ring-2 focus:ring-theme"
         >
@@ -637,7 +668,7 @@ export default function BulkStatsPage() {
           ))}
         </div>
       ) : loadFailed ? (
-        <LoadError onRetry={() => load()} />
+        <LoadError onRetry={retryLoad} />
       ) : games.length === 0 ? (
         <div className="bg-lv1 rounded-xl border border-s2 p-12 text-center">
           <p className="text-main font-semibold">該当する試合がありません</p>
