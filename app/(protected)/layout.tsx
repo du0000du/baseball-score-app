@@ -23,7 +23,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
           Tailwind arbitrary value で lg: 以上では pb-6 に切り替え、デスクトップに
           過剰な余白を生まないようレスポンシブ対応。
           U-11: 「試合を登録」ボタンのぶんの余白は、ボタンを出す画面だけ AddGameFab が足す。 */}
-      <main className="lg:pl-60 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
+      <main className="px-4 lg:pl-[17rem] lg:pr-8 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
         <div className="max-w-5xl mx-auto">
           <PageWrapper>{children}</PageWrapper>
         </div>
