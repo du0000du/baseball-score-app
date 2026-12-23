@@ -5,7 +5,7 @@
 -
 
 ## 確認
-- [ ] `npx tsc --noEmit` / `npx next lint` / `next build` が通る
+- [ ] `npx tsc --noEmit` / `npm run lint` / `next build` が通る
 - [ ] CI が緑
 - [ ] プレビューを 375px 幅で確認した
 - プレビュー URL:

@@ -22,13 +22,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Type check
         run: npx tsc --noEmit
       - name: Lint
-        run: npx next lint
+        run: npm run lint
       - name: Build
         run: npx next build
       - name: Audit (production deps, high+)

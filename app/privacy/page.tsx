@@ -1,4 +1,4 @@
-// U-12: 記録の扱いを説明するページ。ログイン前でも読める（middleware.ts で許可）
+// U-12: 記録の扱いを説明するページ。ログイン前でも読める（proxy.ts で許可）
 // 書いてある内容は 2026-12-22 に DB の設定とコードで確かめたもの。保存する項目や預け先を変えたら、ここも直す
 import type { Metadata } from 'next'
 import BackButton from './_BackButton'
