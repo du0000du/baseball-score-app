@@ -3,16 +3,16 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 
 interface Props {
-  currentYear: number
+  /** 選べる年（新しい順） */
+  years: number[]
   selectedYear: number
   /** U-4: ホームの見出し行に置くとき。高さ44px・太字で見出しとして見せる */
   compact?: boolean
 }
 
-export default function DashboardSeasonSelector({ currentYear, selectedYear, compact = false }: Props) {
+export default function DashboardSeasonSelector({ years, selectedYear, compact = false }: Props) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const years = Array.from({ length: 5 }, (_, i) => currentYear - i)
 
   return (
     <select

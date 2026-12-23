@@ -6,11 +6,14 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
+import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbackNotice'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
 import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
 import { BadgesCard, PitchingByOpponent, PitchingResultBreakdown, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
+import { safeLoad } from '@/lib/safe-write'
+import { STATS_SEASON_KEY, autoSeason, currentYearJst, loadDefaultSeason, seasonOptions } from '@/lib/season'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { RESULT_TYPE_LABELS, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supabase/types'
@@ -177,11 +180,15 @@ export default function StatsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
   const { theme } = useContext(ThemeContext)
-  const currentYear = new Date().getFullYear()
+  const currentYear = currentYearJst()
   const [season, setSeason] = useState<number | 'all'>(currentYear)
+  // 試合がある年の一覧。null = まだ読んでいない（年が決まるまで「データなし」を出さない）
+  const [seasons, setSeasons] = useState<number[] | null>(null)
+  // 年をどう決めたか。user = このタブで選んだ年、setting = 設定で保存した年、auto = 自動
+  const [seasonSource, setSeasonSource] = useState<'user' | 'setting' | 'auto'>('auto')
   const [allGames, setAllGames] = useState<GameWithAtBats[]>([])
   const [allPitchingStats, setAllPitchingStats] = useState<PitchingStat[]>([])
-  const [loading, setLoading] = useState(true)
+  const [fetching, setLoading] = useState(true)
   // S-3: 任意軸フィルタ（全タブ横断）
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all')
   const [customFrom, setCustomFrom] = useState('')
@@ -263,16 +270,40 @@ export default function StatsPage() {
     const ba = sessionStorage.getItem('baseball_stats_batting_analysis')
     if (ba === 'breakdown' || ba === 'trend' || ba === 'conditions' || ba === 'hits') setBattingAnalysis(ba)
     // 通算選択も復元する
-    const savedSeason = sessionStorage.getItem('baseball_stats_season')
-    if (savedSeason === 'all') {
-      setSeason('all')
-    } else if (savedSeason) {
-      const parsed = parseInt(savedSeason)
-      if (!isNaN(parsed)) setSeason(parsed)
+    // 優先順: このタブで選んだ年 → 設定で保存した年 → 自動（下の effect で決める）
+    const savedSeason = sessionStorage.getItem(STATS_SEASON_KEY)
+    const parsed = savedSeason === 'all' ? 'all' : parseInt(savedSeason ?? '')
+    const preferred = loadDefaultSeason()
+    if (parsed === 'all' || !isNaN(parsed)) {
+      setSeason(parsed)
+      setSeasonSource('user')
+    } else if (preferred !== null) {
+      setSeason(preferred)
+      setSeasonSource('setting')
     }
   }, [])
 
-  const years = Array.from({ length: 5 }, (_, i) => currentYear - i)
+  // 試合がある年を読む（選択肢と、自動の年に使う）。読めないときは今年だけにする
+  useEffect(() => {
+    let stale = false
+    safeLoad(Promise.all([supabase.from('games').select('season')]))
+      .then(([{ data }]) => { if (!stale) setSeasons(((data ?? []) as { season: number }[]).map(g => g.season)) })
+      .catch(() => { if (!stale) setSeasons([]) })
+    return () => { stale = true }
+  }, [supabase])
+
+  // 今年の試合がまだない・設定で選んだ年に試合がないときは、一番新しいシーズンにする
+  useEffect(() => {
+    if (!seasons?.length || seasonSource === 'user') return
+    if (seasonSource === 'setting' && (season === currentYear || seasons.includes(season as number))) return
+    setSeason(autoSeason(seasons, currentYear))
+    setSeasonSource('auto')
+  }, [seasons, seasonSource, season, currentYear])
+
+  // 自動の年がまだ決まっていない間も読み込み中とする（今年の空の成績を一瞬出さないため）
+  const loading = fetching || (seasonSource === 'auto' && (seasons === null || season !== autoSeason(seasons, currentYear)))
+
+  const years = seasonOptions(seasons ?? [], currentYear, season === 'all' ? undefined : season)
 
   // M7-5: タブに応じてドキュメントタイトルを更新
   const TAB_TITLES: Record<Tab, string> = {
@@ -288,6 +319,8 @@ export default function StatsPage() {
   }, [tab])
 
   useEffect(() => {
+    // 年を切り替えたあとに、前の年の返事で上書きしない
+    let stale = false
     const fetchData = async () => {
       // P-2: キャッシュヒット時はネットワーク取得をスキップ
       const cached = cacheRef.current.get(season)
@@ -312,12 +345,14 @@ export default function StatsPage() {
           ])
       const gamesData = (data ?? []) as GameWithAtBats[]
       const psData = (ps ?? []) as PitchingStat[]
+      cacheRef.current.set(season, { games: gamesData, pitchingStats: psData })
+      if (stale) return
       setAllGames(gamesData)
       setAllPitchingStats(psData)
-      cacheRef.current.set(season, { games: gamesData, pitchingStats: psData })
       setLoading(false)
     }
     fetchData()
+    return () => { stale = true }
   }, [supabase, season])
 
   // S-2: 通算打撃成績を1回だけ取得（KPIカードの比較基準として使う）
@@ -384,7 +419,8 @@ export default function StatsPage() {
 
   const handleSeasonChange = (val: number | 'all') => {
     setSeason(val)
-    sessionStorage.setItem('baseball_stats_season', String(val))
+    setSeasonSource('user')
+    sessionStorage.setItem(STATS_SEASON_KEY, String(val))
     // S-3: シーズンを変えたら絞り込みは解除（前シーズンの対戦相手が残ると0件になるため）
     setPeriodPreset('all')
     setCustomFrom('')
@@ -649,6 +685,9 @@ export default function StatsPage() {
           ))}
         </select>
       </PageHeader>
+      {seasonSource === 'auto' && season !== 'all' && season !== currentYear && (
+        <SeasonFallbackNotice currentYear={currentYear} shownYear={season} />
+      )}
       {/* S-3: 任意軸フィルタバー（全タブ横断） */}
       <div className="space-y-2">
         {/* U-11: チームと絞り込みを1行にまとめる（チームは2つ以上のときだけ出る） */}
