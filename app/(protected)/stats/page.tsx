@@ -14,6 +14,7 @@ import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly,
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { safeLoad } from '@/lib/safe-write'
 import { STATS_SEASON_KEY, autoSeason, currentYearJst, loadDefaultSeason, seasonOptions } from '@/lib/season'
+import { MonthlyHittingCard, StadiumHrCard } from './_HittingInsights'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import { calcBattingStats, calcPitchingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { RESULT_TYPE_LABELS, DIRECTION_LABELS, FIELDING_POSITIONS } from '@/lib/supabase/types'
@@ -552,7 +553,9 @@ export default function StatsPage() {
   // U-6b: 年度別を開いたら全シーズン分を1度だけ読み込む（旧 /stats/yearly と同じ取り方）
   const needYearly = (tab === 'batting' && battingView === 'yearly') || (tab === 'pitching' && pitchingView === 'yearly')
   // U-6c: 全体サマリーの「年度別チーム戦績」でも全シーズン分を使う
-  const needYearlyData = needYearly || (tab === 'analytics' && analyticsView === 'summary')
+  // 「月別の打率とHR」「球場別HRランキング」でも全シーズン分を使う
+  const needYearlyData = needYearly || (tab === 'analytics' && (analyticsView === 'summary'
+    || (analyticsView === 'batting' && (battingAnalysis === 'trend' || battingAnalysis === 'conditions'))))
   useEffect(() => {
     if (!needYearlyData || yearlyRaw || yearlyLoading) return
     setYearlyLoading(true)
@@ -571,6 +574,13 @@ export default function StatsPage() {
     const ps = yearlyRaw.pitching.filter(p => teamFilter === ALL_TEAMS || p.games?.team_id === teamFilter)
     return buildYearly(gs, ps)
   }, [yearlyRaw, teamFilter])
+  // 全シーズン分を読み終えるまでの表示（先に今年だけの数字を出して、あとから入れ替わるのを防ぐ）
+  const insightLoading = <div role="status" className="rounded-xl border border-s2 bg-lv1 h-64 flex items-center justify-center text-sm text-sub2">読み込み中...</div>
+  const insightProps = {
+    careerGames: yearlyRaw?.games.length ? filterByTeam(yearlyRaw.games, teamFilter) : null,
+    games,
+    scopeLabel: season !== 'all' ? `${season}年${filterActive ? '・絞り込み中' : ''}` : filterActive ? '絞り込み中' : null,
+  }
   const pickSeasonFromYearly = (y: number) => {
     handleSeasonChange(y)
     changeBattingView('season')
@@ -1333,7 +1343,11 @@ export default function StatsPage() {
                 </div>
               )
             ) : (
-              <AnalyticsTab part={battingAnalysis} games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
+              <div className="space-y-4">
+                {battingAnalysis === 'trend' && (yearlyRaw ? <MonthlyHittingCard {...insightProps} /> : insightLoading)}
+                {battingAnalysis === 'conditions' && (yearlyRaw ? <StadiumHrCard {...insightProps} /> : insightLoading)}
+                <AnalyticsTab part={battingAnalysis} games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
+              </div>
             )
           )}
           {tab === 'analytics' && analyticsView === 'pitching' && (
