@@ -4,6 +4,7 @@
 // stats/page.tsx から dynamic import することで、
 // 既定表示のシーズン累計タブでは recharts をダウンロードしなくて済むようにする。
 
+import { groupByStadium } from '@/lib/hitting-insights'
 import { calcBattingStats, fmtAvg, fmtDec, fmtERA } from '@/lib/stats'
 import { FIELDING_POSITIONS } from '@/lib/supabase/types'
 import type { AtBat, BattingStats, Game, PitchingStat } from '@/lib/supabase/types'
@@ -462,52 +463,15 @@ export default function AnalyticsTab({ part, games, stats, pitchingStats, allAtB
                 })()}
                 </>)}
 
-                {/* 9. 月別打率 (L-3) */}
-                {part === 'trend' && (<>
-                {(() => {
-                  const monthMap = new Map<string, GameWithAtBats[]>()
-                  for (const g of sortedGames) {
-                    const [, m] = g.game_date.split('-')
-                    const key = `${parseInt(m)}月`
-                    if (!monthMap.has(key)) monthMap.set(key, [])
-                    monthMap.get(key)!.push(g)
-                  }
-                  if (monthMap.size < 2) return null
-                  const monthData = Array.from(monthMap.entries()).map(([month, mGames]) => {
-                    const s = calcBattingStats(mGames.flatMap(g => g.at_bats))
-                    return { month, avg: parseFloat((s.avg ?? 0).toFixed(3)), hits: s.hits, ab: s.ab }
-                  })
-                  return (
-                    <div className={`${card} p-5`}>
-                      <h2 className="text-sm font-semibold text-sub1 uppercase tracking-wide mb-3">月別打率</h2>
-                      <ResponsiveContainer width="100%" height={140}>
-                        <BarChart data={monthData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="var(--stroke_lv2)" />
-                          <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} />
-                          <YAxis domain={[0, 0.5]} tick={{ fontSize: 12, fill: 'var(--sub_text_lv2)' }} tickFormatter={(v: number) => v.toFixed(1)} />
-                          <Tooltip formatter={(v: number, name: string) => [v.toFixed(3).replace(/^0/, ''), '打率']} />
-                          <Bar dataKey="avg" fill="var(--theme)" radius={[4,4,0,0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )
-                })()}
-                </>)}
-
                 {/* 10. 球場別成績 (L-3) */}
                 {part === 'conditions' && (<>
                 {(() => {
-                  const stadiumMap = new Map<string, GameWithAtBats[]>()
-                  for (const g of games) {
-                    if (!g.stadium) continue
-                    if (!stadiumMap.has(g.stadium)) stadiumMap.set(g.stadium, [])
-                    stadiumMap.get(g.stadium)!.push(g)
-                  }
-                  if (stadiumMap.size < 2) return null
-                  const rows = Array.from(stadiumMap.entries())
-                    .map(([stadium, sGames]) => {
+                  const stadiums = groupByStadium(games)
+                  if (stadiums.length < 2) return null
+                  const rows = stadiums
+                    .map(({ name, games: sGames }) => {
                       const s = calcBattingStats(sGames.flatMap(g => g.at_bats))
-                      return { stadium, games: sGames.length, avg: s.avg, hits: s.hits, hrs: s.hrs }
+                      return { stadium: name, games: sGames.length, avg: s.avg, hits: s.hits, hrs: s.hrs }
                     })
                     .sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0))
                     .slice(0, 5)
