@@ -5,16 +5,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, CloudRain, Layers, Search, Sun, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Layers, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { calcBattingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { todayJst } from '@/lib/date'
 import { stadiumKey } from '@/lib/hitting-insights'
 import type { AtBat, Game, PitchingStat } from '@/lib/supabase/types'
 import {
-  battingVerdict, materials, MIN_AB, MIN_OUTS, pitchingVerdict, recordOf, searchStadiums, shortDate, stadiumList, toRecordGames,
-  type RecordGame, type StadiumRecord, type Verdict,
+  MIN_AB, MIN_OUTS, recordOf, searchStadiums, shortDate, stadiumList, toRecordGames, type RecordGame, type StadiumRecord,
 } from '@/lib/stadium-record'
+import { facts, materials, type Level } from '@/lib/stadium-materials'
+import MaterialsBoard from './_MaterialsBoard'
 import BackLink from '@/app/(protected)/_components/ui/BackLink'
 
 const CARD = 'rounded-xl border border-s2 bg-lv1 p-4'
@@ -159,15 +160,19 @@ function Row({ name, games, onPick }: { name: string; games: RecordGame[]; onPic
 
 // ─── 選んだ球場 ──────────────────────────────────────────────────────────
 
-const VERDICT: Record<Verdict, { label: string; cls: string }> = {
+const VERDICT: Record<Level, { label: string; cls: string }> = {
+  best: { label: '得意', cls: 'bg-pos text-pos-t' },
   good: { label: '得意', cls: 'bg-pos text-pos-t' },
   bad: { label: '苦手', cls: 'bg-neg text-neg-t' },
+  worst: { label: '苦手', cls: 'bg-neg text-neg-t' },
   even: { label: 'いつもどおり', cls: 'bg-lv2 text-sub1' },
   few: { label: '記録が少なめ', cls: 'bg-lv2 text-sub1' },
 }
 
 function Detail({ title, names, here, all, onBack }: { title: string; names: string[]; here: StadiumRecord; all: StadiumRecord; onBack: () => void }) {
-  const { good, excuse } = materials(here, all, todayJst())
+  const today = todayJst()
+  const items = materials(here, all, today)
+  const levelFor = (key: string): Level => items.find(m => m.key === key)?.level ?? 'few'
   const b = here.batting, cb = all.batting, p = here.pitching, cp = all.pitching
   const pit = here.games.flatMap(g => g.pitching)
   const wins = pit.filter(x => x.result === 'win').length
@@ -195,13 +200,10 @@ function Detail({ title, names, here, all, onBack }: { title: string; names: str
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Materials title="気持ちよく入る材料" icon={<Sun className="h-5 w-5 shrink-0 text-pos-t" aria-hidden />} items={good} empty="まだありません。今日つくりましょう。" />
-            <Materials title="言い訳の材料" icon={<CloudRain className="h-5 w-5 shrink-0 text-neg-t" aria-hidden />} items={excuse} empty="見つかりません。打つしかない球場です。" />
-          </div>
+          <MaterialsBoard items={items} facts={facts(here, all, today)} />
 
           <section className={CARD} aria-label="打撃成績">
-            <Heading title="打撃成績" verdict={b.pa > 0 ? battingVerdict(b, cb) : null} />
+            <Heading title="打撃成績" verdict={b.pa > 0 ? levelFor('avg') : null} />
             {b.pa === 0 ? <p className="py-6 text-center text-sm text-sub2">この球場での打席はまだありません</p> : (
               <>
                 <Big items={[
@@ -219,7 +221,7 @@ function Detail({ title, names, here, all, onBack }: { title: string; names: str
           </section>
 
           <section className={CARD} aria-label="投手成績">
-            <Heading title="投手成績" verdict={p.outings > 0 ? pitchingVerdict(p, cp) : null} />
+            <Heading title="投手成績" verdict={p.outings > 0 ? levelFor('era') : null} />
             {p.outings === 0 ? <p className="py-6 text-center text-sm text-sub2">この球場での登板はまだありません</p> : (
               <>
                 <Big items={[
@@ -243,18 +245,7 @@ function Detail({ title, names, here, all, onBack }: { title: string; names: str
   )
 }
 
-function Materials({ title, icon, items, empty }: { title: string; icon: React.ReactNode; items: string[]; empty: string }) {
-  return (
-    <section className={CARD} aria-label={title}>
-      <h2 className={`${H2} flex items-center gap-2`}>{icon}{title}</h2>
-      {items.length === 0 ? <p className="mt-2 text-sm text-sub1">{empty}</p> : (
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-main marker:text-sub2">{items.map(t => <li key={t}>{t}</li>)}</ul>
-      )}
-    </section>
-  )
-}
-
-function Heading({ title, verdict }: { title: string; verdict: Verdict | null }) {
+function Heading({ title, verdict }: { title: string; verdict: Level | null }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 className={H2}>{title}</h2>
