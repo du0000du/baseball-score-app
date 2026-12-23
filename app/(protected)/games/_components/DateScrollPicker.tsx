@@ -35,6 +35,7 @@ export function DateScrollPicker({ value, onChange }: Props) {
   return (
     <div className="flex gap-2 items-center">
       <select
+        aria-label="年"
         value={year}
         onChange={e => handleChange(Number(e.target.value), month, day)}
         className={`${cls} flex-[3] min-w-0`}
@@ -42,6 +43,7 @@ export function DateScrollPicker({ value, onChange }: Props) {
         {years.map(y => <option key={y} value={y}>{y}年</option>)}
       </select>
       <select
+        aria-label="月"
         value={month}
         onChange={e => handleChange(year, Number(e.target.value), day)}
         className={`${cls} flex-[2] min-w-0`}
@@ -49,6 +51,7 @@ export function DateScrollPicker({ value, onChange }: Props) {
         {months.map(m => <option key={m} value={m}>{m}月</option>)}
       </select>
       <select
+        aria-label="日"
         value={day}
         onChange={e => handleChange(year, month, Number(e.target.value))}
         className={`${cls} flex-[2] min-w-0`}

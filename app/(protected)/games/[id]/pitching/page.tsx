@@ -1,14 +1,15 @@
 'use client'
 
 import BackLink from '@/app/(protected)/_components/ui/BackLink'
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/EntrySteps'
 import { createClient } from '@/lib/supabase/client'
 import { fetchAdjacentGames } from '@/lib/adjacent-games'
-import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
-import { safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { DraftRestored, SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { getLocalUserId, safeLoad, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import type { Game, PitchingStat, PitchingResult } from '@/lib/supabase/types'
 import { formatIP } from '@/lib/stats'
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
@@ -23,6 +24,27 @@ const RESULT_OPTIONS: { value: PitchingResult; label: string }[] = [
   { value: 'save', label: 'セーブ' },
   { value: 'hold', label: 'ホールド' },
 ]
+
+// 入力欄の値
+interface PitchingForm {
+  innings: number
+  result: PitchingResult
+  hits: number
+  homeRuns: number
+  strikeouts: number
+  walks: number
+  hitBatsmen: number
+  runs: number
+  earnedRuns: number
+  completeGame: boolean
+  pitchCount: string
+}
+const EMPTY: PitchingForm = {
+  innings: 0, result: 'none', hits: 0, homeRuns: 0, strikeouts: 0, walks: 0, hitBatsmen: 0,
+  runs: 0, earnedRuns: 0, completeGame: false, pitchCount: '',
+}
+// 未保存の入力の下書き。base は入力を始めたときに保存されていた値（別の端末で変わったら戻さない）
+type PitchingDraft = { base: string; form: PitchingForm }
 
 export default function PitchingPage() {
   const params = useParams()
@@ -56,6 +78,27 @@ export default function PitchingPage() {
   const [completeGame, setCompleteGame] = useState(false)
   const [pitchCount, setPitchCount] = useState('')
 
+  // 保存されている値。null = この試合の投手成績はまだない
+  const [stored, setStored] = useState<PitchingForm | null>(null)
+  const [userId, setUserId] = useState<string | null>(null)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const draftKey = `pitching:${gameId}`
+
+  const applyForm = useCallback((f: PitchingForm) => {
+    setInningsWhole(Math.floor(f.innings / 3))
+    setInningsThirds(f.innings % 3)
+    setResult(f.result)
+    setHitsAllowed(f.hits)
+    setHomeRunsAllowed(f.homeRuns)
+    setStrikeouts(f.strikeouts)
+    setWalksGiven(f.walks)
+    setHitBatsmen(f.hitBatsmen)
+    setRunsAllowed(f.runs)
+    setEarnedRuns(f.earnedRuns)
+    setCompleteGame(f.completeGame)
+    setPitchCount(f.pitchCount)
+  }, [])
+
   useEffect(() => {
     const load = async () => {
       // PERF-7: 依存関係がないので並列化（従来は2往復を逐次実行）
@@ -75,25 +118,24 @@ export default function PitchingPage() {
       }
       if (g) setGame(g as Game)
 
-      if (ps) {
-        const p = ps as PitchingStat
-        setInningsWhole(Math.floor(p.innings_pitched / 3))
-        setInningsThirds(p.innings_pitched % 3)
-        setResult(p.result)
-        setHitsAllowed(p.hits_allowed)
-        setHomeRunsAllowed(p.home_runs_allowed)
-        setStrikeouts(p.strikeouts)
-        setWalksGiven(p.walks)
-        setHitBatsmen(p.hit_batsmen)
-        setRunsAllowed(p.runs_allowed)
-        setEarnedRuns(p.earned_runs)
-        setCompleteGame(p.complete_game)
-        setPitchCount(p.pitch_count !== null ? String(p.pitch_count) : '')
+      const p = ps as PitchingStat | null
+      const current: PitchingForm | null = p && {
+        innings: p.innings_pitched, result: p.result, hits: p.hits_allowed, homeRuns: p.home_runs_allowed,
+        strikeouts: p.strikeouts, walks: p.walks, hitBatsmen: p.hit_batsmen, runs: p.runs_allowed,
+        earnedRuns: p.earned_runs, completeGame: p.complete_game,
+        pitchCount: p.pitch_count !== null ? String(p.pitch_count) : '',
       }
+      setStored(current)
+      const who = await getLocalUserId(supabase)
+      const draft = who.userId ? loadDraft<PitchingDraft>(draftKey, who.userId) : null
+      const usable = !!draft && draft.base === JSON.stringify(current ?? EMPTY)
+      applyForm(usable ? draft.form : current ?? EMPTY)
+      setDraftRestored(usable)
+      setUserId(who.userId)
       setLoading(false)
     }
     load()
-  }, [supabase, gameId, reloadKey])
+  }, [supabase, gameId, reloadKey, draftKey, applyForm])
 
   // 前後ゲームナビ取得
   useEffect(() => {
@@ -102,6 +144,25 @@ export default function PitchingPage() {
   }, [game?.id, supabase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const innings_pitched = inningsWhole * 3 + inningsThirds
+  const formJson = JSON.stringify({
+    innings: innings_pitched, result, hits: hitsAllowed, homeRuns: homeRunsAllowed, strikeouts, walks: walksGiven,
+    hitBatsmen, runs: runsAllowed, earnedRuns, completeGame, pitchCount,
+  } satisfies PitchingForm)
+  const storedJson = JSON.stringify(stored ?? EMPTY)
+  const dirty = formJson !== storedJson
+
+  // 保存する前に画面を離れても、入力の続きから始められるようにする
+  useEffect(() => {
+    if (loading || !userId) return
+    if (dirty) saveDraft<PitchingDraft>(draftKey, userId, { base: storedJson, form: JSON.parse(formJson) })
+    else clearDraft(draftKey)
+  }, [loading, userId, dirty, draftKey, formJson, storedJson])
+
+  const discardDraft = () => {
+    applyForm(stored ?? EMPTY)
+    setDraftRestored(false)
+    setSaveFailure(null)
+  }
 
   const handleSave = async () => {
     setSaving(true)
@@ -131,6 +192,8 @@ export default function PitchingPage() {
     if (!res.ok) {
       setSaveFailure(res.reason)
     } else {
+      setStored(JSON.parse(formJson))
+      setDraftRestored(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     }
@@ -168,6 +231,8 @@ export default function PitchingPage() {
         )}
       </div>
 
+      {draftRestored && <DraftRestored onDiscard={discardDraft} />}
+
       <div className="bg-lv1 rounded-xl shadow-sm border border-s2 p-4 sm:p-6 space-y-5">
 
         {/* 投球回 */}
@@ -176,6 +241,7 @@ export default function PitchingPage() {
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
               <select
+                aria-label="投球回"
                 value={inningsWhole}
                 onChange={(e) => setInningsWhole(parseInt(e.target.value))}
                 className={SELECT}
@@ -188,6 +254,7 @@ export default function PitchingPage() {
             </div>
             <div className="flex items-center gap-2">
               <select
+                aria-label="投球回の端数"
                 value={inningsThirds}
                 onChange={(e) => setInningsThirds(parseInt(e.target.value))}
                 className={SELECT}
@@ -208,6 +275,8 @@ export default function PitchingPage() {
             {RESULT_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={result === opt.value}
                 onClick={() => setResult(opt.value)}
                 className={`min-h-11 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   result === opt.value
@@ -277,6 +346,7 @@ export default function PitchingPage() {
           </label>
           <input
             type="number"
+            aria-label="投球数"
             inputMode="numeric"
             enterKeyHint="done"
             value={pitchCount}
@@ -300,7 +370,7 @@ export default function PitchingPage() {
             href={`/games/${gameId}`}
             className="btn min-h-12 inline-flex items-center justify-center rounded-xl border border-s2 text-main text-sm font-semibold"
           >
-            {saved ? '完了して試合を見る' : '投げていない・完了'}
+            {dirty ? '保存せずに試合へ' : stored ? '完了して試合を見る' : '投げていない・完了'}
           </Link>
           <button
             onClick={handleSave}
