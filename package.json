@@ -29,9 +29,7 @@
     "typescript": "^5"
   },
   "overrides": {
-    "recharts": {
-      "react-is": "$react"
-    },
+    "react-is": "$react",
     "next": {
       "postcss": "^8.5.23"
     }
