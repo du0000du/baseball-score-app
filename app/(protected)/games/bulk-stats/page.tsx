@@ -1,5 +1,6 @@
 'use client'
 
+import { flushSync } from 'react-dom'
 import { TriangleAlert } from 'lucide-react'
 import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
@@ -9,15 +10,22 @@ import { calcBattingStats, fmtAvg, fmtERA, formatIP, outsToIPDecimal } from '@/l
 import { FIELDING_POSITIONS } from '@/lib/supabase/types'
 import type { AtBat, FieldingPosition, Game, PitchingStat, ResultType } from '@/lib/supabase/types'
 import { toHalfWidth } from '@/lib/bulk-parse'
-import {
-  CODE_LEGEND, countsAsAtBat, formatAtBatCode, parseAtBatCode, reachedBase,
-} from '@/lib/at-bat-code'
+import { CODE_LEGEND, countsAsAtBat, formatAtBatCode, parseAtBatCode } from '@/lib/at-bat-code'
+import { atBatCells, buildAtBatWrites, rowSignature } from '@/lib/bulk-stats-save'
+import { getLocalUserId, newId, safeLoad, safeWrite, type SaveFailure, type SaveResult } from '@/lib/safe-write'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
+import { DraftRestored, LoadError, SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
 import SheetGrid from './_SheetGrid'
 import type { SheetColumn, SheetRow } from './_SheetGrid'
 
 interface GameWithAtBats extends Game { at_bats: AtBat[] }
 
 type Tab = 'batting' | 'pitching'
+
+/** 未保存の変更。試合ごとに、直す前（orig）と直したあと（row）を残す */
+type RowDraft = { orig: SheetRow; row: SheetRow }
+type StatsDraft = { bat: Record<string, RowDraft>; pit: Record<string, RowDraft> }
+const DRAFT_KEY = 'bulk-stats'
 
 /** 打席列の最低本数（実データがこれより多ければ自動で増やす） */
 const MIN_AB_COLS = 6
@@ -130,9 +138,18 @@ export default function BulkStatsPage() {
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const [staleCount, setStaleCount] = useState(0)
+  const userIdRef = useRef<string | null>(null)
+  /** 今の年度に出ていない試合の、未保存の変更 */
+  const hiddenDraftRef = useRef<StatsDraft>({ bat: {}, pit: {} })
+  const loadSeqRef = useRef(0)
+  /** 新しい打席の ID（試合とセルごとに1つ） */
+  const newIdsRef = useRef(new Map<string, string>())
 
   const [games, setGames] = useState<GameWithAtBats[]>([])
-  const [pitchOrig, setPitchOrig] = useState<PitchingStat[]>([])
 
   const [batRows, setBatRows] = useState<SheetRow[]>([])
   const [batOrig, setBatOrig] = useState<SheetRow[]>([])
@@ -149,27 +166,38 @@ export default function BulkStatsPage() {
   }, [toast])
 
   // ── 読み込み ──
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ afterSave = false }: { afterSave?: boolean } = {}) => {
+    const seq = ++loadSeqRef.current
     setLoading(true)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
-
-    const gq = supabase.from('games').select('*, at_bats(*)').eq('user_id', user.id)
-    const [{ data: gData }, { data: pData }] = await Promise.all([
-      (season === 'all' ? gq : gq.eq('season', season)).order('game_date', { ascending: false }),
-      supabase.from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.user_id', user.id),
-    ])
+    setLoadFailed(false)
+    const fetchAll = async () => {
+      const who = await getLocalUserId(supabase)
+      if (who.userId === null) throw new Error(who.reason)
+      userIdRef.current = who.userId
+      const gq = supabase.from('games').select('*, at_bats(*)').eq('user_id', who.userId)
+      return safeLoad(Promise.all([
+        (season === 'all' ? gq : gq.eq('season', season))
+          .order('game_date', { ascending: false }).order('created_at', { ascending: false }).order('id'),
+        supabase.from('pitching_stats').select('*, games!inner(season, user_id)').eq('games.user_id', who.userId),
+      ]))
+    }
+    // 読み込めなかったときに空の表を出すと、保存したときに今ある成績を消してしまう。必ず失敗として扱う
+    const res = await fetchAll().catch(() => null)
+    if (seq !== loadSeqRef.current) return
+    if (!res) { setLoadFailed(true); setLoading(false); return }
+    const [{ data: gData }, { data: pData }] = res
 
     const gs = (gData ?? []) as GameWithAtBats[]
     const ps = ((pData ?? []) as (PitchingStat & { games: { season: number } })[])
       .filter(p => season === 'all' || p.games?.season === season)
 
     setGames(gs)
-    setPitchOrig(ps)
 
     // 打席列数：実データの最大打席数に合わせる
     const maxAb = gs.reduce((m, g) => Math.max(m, g.at_bats.length), 0)
-    const cols = Math.max(MIN_AB_COLS, Math.min(MAX_AB_COLS, maxAb + 1))
+    const draft = loadDraft<StatsDraft>(DRAFT_KEY, userIdRef.current!) ?? { bat: {}, pit: {} }
+    const draftAb = gs.reduce((m, g) => Math.max(m, ...atBatCells(draft.bat[g.id]?.row ?? {}).map(c => c + 1)), 0)
+    const cols = Math.max(MIN_AB_COLS, Math.min(MAX_AB_COLS, maxAb + 1), maxAb, draftAb)
     setAbColCount(cols)
 
     const bRows: SheetRow[] = gs.map(g => {
@@ -186,8 +214,6 @@ export default function BulkStatsPage() {
       }
       return row
     })
-    setBatRows(bRows)
-    setBatOrig(bRows.map(r => ({ ...r })))
 
     const pRows: SheetRow[] = gs.map(g => {
       const p = ps.find(x => x.game_id === g.id)
@@ -206,9 +232,27 @@ export default function BulkStatsPage() {
         pitches: p.pitch_count !== null && p.pitch_count !== undefined ? String(p.pitch_count) : '',
       }
     })
-    setPitRows(pRows)
-    setPitOrigRows(pRows.map(r => ({ ...r })))
+    // 未保存の変更を戻す。そのあと別の画面で直された試合は、新しい方を残して戻さない
+    let restored = 0
+    let stale = 0
+    const applyDraft = (current: SheetRow[], entries: Record<string, RowDraft>) => current.map((r, i) => {
+      const e = entries[gs[i].id]
+      if (!e) return { ...r }
+      delete entries[gs[i].id]
+      if (rowSignature(e.orig) !== rowSignature(r)) { stale++; return { ...r } }
+      restored++
+      const blank = Object.fromEntries(Object.keys(r).map(k => [k, '']))
+      return { ...blank, ...e.row }
+    })
+    setBatOrig(bRows)
+    setBatRows(applyDraft(bRows, draft.bat))
+    setPitOrigRows(pRows)
+    setPitRows(applyDraft(pRows, draft.pit))
+    // 全試合を出しているのに見つからない分は、消された試合なので捨てる
+    hiddenDraftRef.current = season === 'all' ? { bat: {}, pit: {} } : draft
+    if (!afterSave) { setDraftRestored(restored > 0); setStaleCount(stale) }
 
+    newIdsRef.current.clear()
     setUndoStack([])
     setLoading(false)
   }, [supabase, season])
@@ -286,6 +330,14 @@ export default function BulkStatsPage() {
   const batErrors = useMemo(() => {
     const m = new Map<string, string>()
     batRows.forEach((row, r) => {
+      // 打席がないと保存先がなく、入れた値が消えてしまう
+      const n = atBatCells(row).length
+      const at = (key: string) => `${r},${batColumns.findIndex(c => c.key === key)}`
+      if (n === 0 && atBatCells(batOrig[r] ?? {}).length === 0) {
+        for (const key of ['order', 'pos', 'runs', 'sb']) if (row[key]) m.set(at(key), '先に打席の結果を入力してください')
+      } else if (n > 0 && Number(row.runs || 0) > n) {
+        m.set(at('runs'), `得点が打席の数（${n}）より多くなっています`)
+      }
       for (let i = 0; i < abColCount; i++) {
         const v = row[`ab${i}`] ?? ''
         if (v && !parseAtBatCode(v)) {
@@ -297,7 +349,7 @@ export default function BulkStatsPage() {
       }
     })
     return m
-  }, [batRows, abColCount, batColumns])
+  }, [batRows, batOrig, abColCount, batColumns])
 
   const pitErrors = useMemo(() => {
     const m = new Map<string, string>()
@@ -314,13 +366,35 @@ export default function BulkStatsPage() {
 
   // ── 変更検知 ──
   const dirtyBatRows = useMemo(
-    () => batRows.map((r, i) => JSON.stringify(r) !== JSON.stringify(batOrig[i])).map((d, i) => d ? i : -1).filter(i => i >= 0),
+    () => batRows.map((r, i) => rowSignature(r) !== rowSignature(batOrig[i])).map((d, i) => d ? i : -1).filter(i => i >= 0),
     [batRows, batOrig]
   )
   const dirtyPitRows = useMemo(
-    () => pitRows.map((r, i) => JSON.stringify(r) !== JSON.stringify(pitOrigRows[i])).map((d, i) => d ? i : -1).filter(i => i >= 0),
+    () => pitRows.map((r, i) => rowSignature(r) !== rowSignature(pitOrigRows[i])).map((d, i) => d ? i : -1).filter(i => i >= 0),
     [pitRows, pitOrigRows]
   )
+
+  // ── 未保存の変更を端末に残す ──
+  const persistDraft = useCallback((bat: number[], pit: number[]) => {
+    if (!userIdRef.current) return
+    const d: StatsDraft = { bat: { ...hiddenDraftRef.current.bat }, pit: { ...hiddenDraftRef.current.pit } }
+    for (const i of bat) if (games[i]) d.bat[games[i].id] = { orig: batOrig[i], row: batRows[i] }
+    for (const i of pit) if (games[i]) d.pit[games[i].id] = { orig: pitOrigRows[i], row: pitRows[i] }
+    if (Object.keys(d.bat).length + Object.keys(d.pit).length === 0) clearDraft(DRAFT_KEY)
+    else saveDraft<StatsDraft>(DRAFT_KEY, userIdRef.current, d)
+  }, [games, batRows, batOrig, pitRows, pitOrigRows])
+
+  useEffect(() => {
+    if (!loading && !loadFailed) persistDraft(dirtyBatRows, dirtyPitRows)
+  }, [loading, loadFailed, dirtyBatRows, dirtyPitRows, persistDraft])
+
+  const discardDraft = () => {
+    setBatRows(batOrig.map(r => ({ ...r })))
+    setPitRows(pitOrigRows.map(r => ({ ...r })))
+    setUndoStack([])
+    setDraftRestored(false)
+  }
+
   const dirtyCount = tab === 'batting' ? dirtyBatRows.length : dirtyPitRows.length
   const currentErrors = tab === 'batting' ? batErrors : pitErrors
 
@@ -379,140 +453,69 @@ export default function BulkStatsPage() {
   }, [])
 
   // ── 保存 ──
-  const saveBatting = async () => {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return '認証が切れています。再ログインしてください。'
-
-    for (const ri of dirtyBatRows) {
-      const game = games[ri]
-      const row = batRows[ri]
-      if (!game) continue
-
-      const order = row.order ? parseInt(row.order, 10) : 1
-      const pos = parsePosition(row.pos ?? '')
-
-      // 入力されている打席を左から順に詰める
-      const desired: { result_type: ResultType; rbi: number }[] = []
-      for (let i = 0; i < abColCount; i++) {
-        const p = parseAtBatCode(row[`ab${i}`] ?? '')
-        if (p) desired.push(p)
-      }
-
-      // 得点は「出塁した打席」に前から割り当てる（合計値が正しく集計されるようにする）
-      const runsTotal = parseInt(row.runs ?? '', 10) || 0
-      const runFlags = desired.map(() => false)
-      let assigned = 0
-      for (let i = 0; i < desired.length && assigned < runsTotal; i++) {
-        if (reachedBase(desired[i].result_type)) { runFlags[i] = true; assigned++ }
-      }
-      for (let i = 0; i < desired.length && assigned < runsTotal; i++) {
-        if (!runFlags[i]) { runFlags[i] = true; assigned++ }
-      }
-      const sbTotal = parseInt(row.sb ?? '', 10) || 0
-
-      const existing = [...game.at_bats].sort((a, b) => a.at_bat_number - b.at_bat_number)
-
-      for (let i = 0; i < Math.max(desired.length, existing.length); i++) {
-        const d = desired[i]
-        const ex = existing[i]
-
-        if (d && ex) {
-          const changedType = ex.result_type !== d.result_type
-          const { error } = await supabase.from('at_bats').update({
-            at_bat_number: i + 1,
-            batting_order: order,
-            result_type: d.result_type,
-            hit_type: d.result_type === 'hit' ? 'single'
-              : ['double', 'triple', 'hr'].includes(d.result_type) ? d.result_type : null,
-            // 結果が変わったら打球方向は整合しなくなるので消す
-            direction: changedType ? null : ex.direction,
-            fielding_position: pos,
-            rbi_count: d.rbi,
-            is_rbi: d.rbi > 0,
-            is_run: runFlags[i],
-            stolen_base_count: i === 0 ? sbTotal : 0,
-            is_stolen_base: i === 0 && sbTotal > 0,
-            is_error: d.result_type === 'error',
-          }).eq('id', ex.id)
-          if (error) return `保存に失敗しました（${game.opponent}戦）`
-        } else if (d && !ex) {
-          const { error } = await supabase.from('at_bats').insert({
-            game_id: game.id,
-            user_id: user.id,
-            at_bat_number: i + 1,
-            batting_order: order,
-            result_type: d.result_type,
-            hit_type: d.result_type === 'hit' ? 'single'
-              : ['double', 'triple', 'hr'].includes(d.result_type) ? d.result_type : null,
-            direction: null,
-            fielding_position: pos,
-            rbi_count: d.rbi,
-            is_rbi: d.rbi > 0,
-            is_run: runFlags[i],
-            stolen_base_count: i === 0 ? sbTotal : 0,
-            is_stolen_base: i === 0 && sbTotal > 0,
-            is_caught_stealing: false,
-            is_error: d.result_type === 'error',
-            input_method: 'manual',
-          })
-          if (error) return `保存に失敗しました（${game.opponent}戦）`
-        } else if (!d && ex) {
-          const { error } = await supabase.from('at_bats').delete().eq('id', ex.id)
-          if (error) return `削除に失敗しました（${game.opponent}戦）`
-        }
-      }
+  // 追加・変更を1回の通信でまとめて送り、そのあと消した分を送る。
+  // どちらも同じ内容を何度送っても結果が変わらないので、途中で失敗しても再送できる
+  const saveBatting = async (): Promise<SaveResult> => {
+    const plan = (uid: string) => dirtyBatRows.filter(i => games[i]).map(i => buildAtBatWrites({
+      gameId: games[i].id, userId: uid, atBats: games[i].at_bats, row: batRows[i], orig: batOrig[i],
+      position: parsePosition(batRows[i].pos ?? ''),
+      idFor: cell => {
+        const key = `${games[i].id}:${cell}`
+        if (!newIdsRef.current.has(key)) newIdsRef.current.set(key, newId())
+        return newIdsRef.current.get(key)!
+      },
+    }))
+    const writes = plan(userIdRef.current ?? '')
+    if (writes.some(w => w.upserts.length > 0)) {
+      const res = await safeWrite(supabase, (uid, signal) =>
+        supabase.from('at_bats').upsert(plan(uid).flatMap(w => w.upserts)).abortSignal(signal))
+      if (!res.ok) return res
     }
-    return null
+    const deleteIds = writes.flatMap(w => w.deleteIds)
+    if (deleteIds.length === 0) return { ok: true }
+    return safeWrite(supabase, (uid, signal) =>
+      supabase.from('at_bats').delete().eq('user_id', uid).in('id', deleteIds).abortSignal(signal))
   }
 
-  const savePitching = async () => {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return '認証が切れています。再ログインしてください。'
+  const savePitching = async (): Promise<SaveResult> => {
+    const num = (v: string) => { const n = parseInt(v ?? '', 10); return isNaN(n) ? 0 : n }
+    const isBlank = (row: SheetRow) => Object.values(row).every(v => v === '')
+    const targets = dirtyPitRows.filter(i => games[i])
+    const filled = targets.filter(i => !isBlank(pitRows[i]))
+    const blankGameIds = targets.filter(i => isBlank(pitRows[i])).map(i => games[i].id)
 
-    for (const ri of dirtyPitRows) {
-      const game = games[ri]
-      const row = pitRows[ri]
-      if (!game) continue
-      const existing = pitchOrig.find(p => p.game_id === game.id)
-
-      const outs = parseIP(row.ip ?? '')
-      const isBlank = !row.ip && !row.h && !row.k && !row.bb && !row.r && !row.er && !row.res
-
-      if (isBlank) {
-        if (existing) {
-          const { error } = await supabase.from('pitching_stats').delete().eq('id', existing.id)
-          if (error) return `削除に失敗しました（${game.opponent}戦）`
-        }
-        continue
-      }
-
-      const num = (v: string) => { const n = parseInt(v ?? '', 10); return isNaN(n) ? 0 : n }
-      const payload = {
-        game_id: game.id,
-        user_id: user.id,
-        innings_pitched: outs ?? 0,
-        result: (parsePitchResult(row.res ?? '') ?? 'none') as PitchResult,
-        hits_allowed: num(row.h),
-        home_runs_allowed: num(row.hr),
-        strikeouts: num(row.k),
-        walks: num(row.bb),
-        hit_batsmen: num(row.hbp),
-        runs_allowed: num(row.r),
-        earned_runs: num(row.er),
-        complete_game: row.cg === '○',
-        pitch_count: row.pitches ? num(row.pitches) : null,
-      }
-
-      const { error } = existing
-        ? await supabase.from('pitching_stats').update(payload).eq('id', existing.id)
-        : await supabase.from('pitching_stats').insert(payload)
-      if (error) return `保存に失敗しました（${game.opponent}戦）`
+    if (filled.length > 0) {
+      const res = await safeWrite(supabase, (uid, signal) => supabase.from('pitching_stats').upsert(
+        filled.map(i => {
+          const row = pitRows[i]
+          return {
+            game_id: games[i].id,
+            user_id: uid,
+            innings_pitched: parseIP(row.ip ?? '') ?? 0,
+            result: (parsePitchResult(row.res ?? '') ?? 'none') as PitchResult,
+            hits_allowed: num(row.h),
+            home_runs_allowed: num(row.hr),
+            strikeouts: num(row.k),
+            walks: num(row.bb),
+            hit_batsmen: num(row.hbp),
+            runs_allowed: num(row.r),
+            earned_runs: num(row.er),
+            complete_game: row.cg === '○',
+            pitch_count: row.pitches ? num(row.pitches) : null,
+          }
+        }),
+        { onConflict: 'game_id,user_id' }, // 投手成績は1試合に1つ
+      ).abortSignal(signal))
+      if (!res.ok) return res
     }
-    return null
+    if (blankGameIds.length === 0) return { ok: true }
+    return safeWrite(supabase, (uid, signal) =>
+      supabase.from('pitching_stats').delete().eq('user_id', uid).in('game_id', blankGameIds).abortSignal(signal))
   }
 
   const handleSave = async () => {
     setErrorMsg('')
+    setFailure(null)
     if (currentErrors.size > 0) {
       setErrorMsg(`入力エラーが ${currentErrors.size} 件あります。赤いセルを修正してください。`)
       return
@@ -522,11 +525,24 @@ export default function BulkStatsPage() {
       return
     }
     setSaving(true)
-    const err = tab === 'batting' ? await saveBatting() : await savePitching()
+    const res = tab === 'batting' ? await saveBatting() : await savePitching()
     setSaving(false)
-    if (err) { setErrorMsg(err); return }
+    if (!res.ok) { setFailure(res.reason); return }
+    // 保存した分だけ下書きから外す。もう片方のタブの未保存の変更は残る
+    if (tab === 'batting') { setBatOrig(batRows); persistDraft([], dirtyPitRows) }
+    else { setPitOrigRows(pitRows); persistDraft(dirtyBatRows, []) }
+    setDraftRestored(false)
+    setStaleCount(0)
     setToast(`${dirtyCount}試合分を保存しました`)
-    await load()
+    await load({ afterSave: true })
+  }
+
+  // 入力中のセルを確定してから保存する（スマホではボタンを押しても入力欄が閉じないことがある）
+  const saveRef = useRef(handleSave)
+  saveRef.current = handleSave
+  const saveNow = () => {
+    flushSync(() => (document.activeElement as HTMLElement | null)?.blur())
+    saveRef.current()
   }
 
   // ── 行ラベル ──
@@ -579,6 +595,13 @@ export default function BulkStatsPage() {
         登録済みの試合に対して、打撃成績・投手成績を表形式でまとめて入力・修正できます。
       </p>
 
+      {draftRestored && !loading && <div className="mb-3"><DraftRestored onDiscard={discardDraft} /></div>}
+      {staleCount > 0 && !loading && (
+        <p role="status" className="mb-3 rounded-xl bg-neu text-neu-t px-3 py-2 text-sm">
+          入力の続きのうち{staleCount}件は、そのあと別の画面で成績が変わったため戻していません。
+        </p>
+      )}
+
       {errorMsg && (
         <div className="mb-3 flex items-start gap-2 bg-neg/10 border border-neg/40 text-neg-t rounded-xl px-4 py-3 text-sm">
           <TriangleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
@@ -613,6 +636,8 @@ export default function BulkStatsPage() {
             <div key={i} className="h-10 bg-lv2 rounded animate-pulse" />
           ))}
         </div>
+      ) : loadFailed ? (
+        <LoadError onRetry={() => load()} />
       ) : games.length === 0 ? (
         <div className="bg-lv1 rounded-xl border border-s2 p-12 text-center">
           <p className="text-main font-semibold">該当する試合がありません</p>
@@ -664,11 +689,13 @@ export default function BulkStatsPage() {
             {currentErrors.size > 0 && <span className="text-neg-t font-medium">エラー: {currentErrors.size} セル</span>}
           </div>
 
+          {failure && <div className="mt-3"><SaveError reason={failure} onRetry={saveNow} retrying={saving} hasDraft /></div>}
+
           {/* 保存 */}
           <div className="mt-4 flex items-center gap-3 flex-wrap">
             <button
               type="button"
-              onClick={handleSave}
+              onClick={saveNow}
               disabled={saving || dirtyCount === 0}
               className="bg-theme text-on-theme rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -705,8 +732,8 @@ export default function BulkStatsPage() {
             <p>・末尾に数字を付けると打点になります（例: <code className="bg-lv1 px-1 rounded">本2</code> ＝ 本塁打・打点2）</p>
             <p>・<code className="bg-lv1 px-1 rounded">HR</code>・<code className="bg-lv1 px-1 rounded">K</code>・<code className="bg-lv1 px-1 rounded">BB</code> などの英字表記も使えます</p>
             <p>・打数・安打・打点・打率の列は入力内容から自動計算されます（編集不可）</p>
-            <p>・得点は出塁した打席から順に、盗塁は最初の打席にまとめて記録されます（合計値は正しく集計されます）</p>
-            <p>・打順と守備位置は、その試合の全打席に同じ値が入ります（打席ごとに変えたい場合は試合詳細から編集してください）</p>
+            <p>・得点と盗塁は、数を変えたときだけ打席に割り当て直します（得点は出塁した打席から順、盗塁は最初の打席）</p>
+            <p>・打順と守備位置は、変えるとその試合の全打席に同じ値が入ります（打席ごとに変えたい場合は試合詳細から編集してください）</p>
             <p>・打球方向を記録済みの打席は、結果を変更すると方向がクリアされます</p>
           </>
         ) : (

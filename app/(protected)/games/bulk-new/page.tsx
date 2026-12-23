@@ -1,11 +1,15 @@
 'use client'
 
+import { flushSync } from 'react-dom'
 import { TriangleAlert } from 'lucide-react'
 import BackLink from '@/app/(protected)/_components/ui/BackLink'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { getLocalUserId, newId, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
+import { DraftRestored, SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
 import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import {
   COLUMNS, COL_KEYS, buildPastePlan, deriveResult, normalizeCell,
@@ -20,6 +24,7 @@ const INITIAL_ROWS = 12
 const ADD_ROWS_STEP = 10
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const UNDO_LIMIT = 30
+const DRAFT_KEY = 'games-bulk-new'
 
 const RESULT_LABEL: Record<ResultValue, string> = { win: '勝', loss: '負', draw: '分' }
 const RESULT_CLASS: Record<ResultValue, string> = {
@@ -31,6 +36,7 @@ const RESULT_CLASS: Record<ResultValue, string> = {
 // ─── 型 ──────────────────────────────────────────────────────────────────────
 
 type BulkRow = { id: string } & Record<ColKey, string>
+type BulkDraft = { rows: BulkRow[]; teamId: string }
 type CellPos = { r: number; c: number }
 type Sel = { r1: number; c1: number; r2: number; c2: number }
 
@@ -38,7 +44,7 @@ type Sel = { r1: number; c1: number; r2: number; c2: number }
 
 function emptyRow(): BulkRow {
   return {
-    id: crypto.randomUUID(),
+    id: newId(), // このまま試合の ID になる。送り直しても二重登録にならない
     game_date: '', opponent: '', stadium: '',
     result: '', score_us: '', score_them: '', notes: '',
   }
@@ -132,7 +138,11 @@ export default function BulkNewPage() {
   // B-3: まとめて登録する試合の所属チーム（初期値は既定チーム）
   const { teams, defaultId } = useTeams(supabase)
   const [teamId, setTeamId] = useState('')
-  useEffect(() => { if (!teamId && defaultId) setTeamId(defaultId) }, [defaultId, teamId])
+  useEffect(() => {
+    if (!defaultId) return
+    // 下書きのチームがもう無いときも、既定チームに戻す
+    if (!teamId || !teams.some(t => t.id === teamId && t.status === 'active')) setTeamId(defaultId)
+  }, [defaultId, teamId, teams])
   const gridRef = useRef<HTMLDivElement>(null)
   /**
    * 選択セルには常に input を置き、キー入力・IME変換・コピー/貼り付けを
@@ -153,6 +163,10 @@ export default function BulkNewPage() {
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [globalError, setGlobalError] = useState('')
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
+  const [userId, setUserId] = useState<string | null>(null)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const savedRef = useRef(false)
   const [toast, setToast] = useState('')
   const [pastOpponents, setPastOpponents] = useState<string[]>([])
   const [pastStadiums, setPastStadiums]   = useState<string[]>([])
@@ -182,19 +196,36 @@ export default function BulkNewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor.r, anchor.c])
 
-  // ── 候補取得 ──
+  // ── 下書きを戻す・候補取得 ──
   useEffect(() => {
-    const fetchSuggestions = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      const { data } = await supabase.from('games').select('opponent, stadium').eq('user_id', user.id)
-      if (data) {
+    let alive = true
+    const init = async () => {
+      const who = await getLocalUserId(supabase)
+      if (!alive || !who.userId) return
+      const d = loadDraft<BulkDraft>(DRAFT_KEY, who.userId)
+      if (d?.rows?.length) {
+        setRows([...d.rows, ...Array.from({ length: Math.max(0, INITIAL_ROWS - d.rows.length) }, emptyRow)])
+        if (d.teamId) setTeamId(d.teamId)
+        setDraftRestored(true)
+      }
+      setUserId(who.userId)
+      const { data } = await supabase.from('games').select('opponent, stadium').eq('user_id', who.userId)
+      if (alive && data) {
         setPastOpponents(Array.from(new Set(data.map(g => g.opponent).filter(Boolean))).sort() as string[])
         setPastStadiums(Array.from(new Set(data.map(g => g.stadium).filter(Boolean))).sort() as string[])
       }
     }
-    fetchSuggestions()
+    init()
+    return () => { alive = false }
   }, [supabase])
+
+  // ── 下書きを残す（最後に入力のある行まで） ──
+  useEffect(() => {
+    if (!userId || savedRef.current) return
+    const last = rows.reduce((m, r, i) => (isEmptyRow(r) ? m : i), -1)
+    if (last < 0) { clearDraft(DRAFT_KEY); setDraftRestored(false) }
+    else saveDraft<BulkDraft>(DRAFT_KEY, userId, { rows: rows.slice(0, last + 1), teamId })
+  }, [rows, teamId, userId])
 
   useEffect(() => {
     if (!toast) return
@@ -519,9 +550,9 @@ export default function BulkNewPage() {
 
   // ── 登録 ──
   const handleSubmit = async () => {
-    if (editing) commit()
     setSubmitted(true)
     setGlobalError('')
+    setFailure(null)
 
     const active = rows.filter(isActiveRow)
     if (active.length === 0) {
@@ -541,11 +572,9 @@ export default function BulkNewPage() {
     }
 
     setLoading(true)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { router.push('/login'); return }
-
-    const insertRows = active.map(row => ({
-      user_id: user.id,
+    const toGame = (row: BulkRow, uid: string) => ({
+      id: row.id,
+      user_id: uid,
       game_date: row.game_date,
       opponent: row.opponent.trim(),
       result: row.result as ResultValue,
@@ -555,21 +584,24 @@ export default function BulkNewPage() {
       notes: row.notes.trim() || null,
       season: parseInt(row.game_date.slice(0, 4), 10),
       ...(teamId ? { team_id: teamId } : {}),
-    }))
+    })
 
-    const CHUNK = 50
-    let dbError = null
-    for (let i = 0; i < insertRows.length; i += CHUNK) {
-      const { error } = await supabase.from('games').insert(insertRows.slice(i, i + CHUNK))
-      if (error) { dbError = error; break }
-    }
+    // 1回の通信でまとめて送る。全部入るか、1件も入らないかのどちらかになる
+    const res = await safeWrite(supabase, (uid, signal) =>
+      supabase.from('games').upsert(active.map(row => toGame(row, uid))).abortSignal(signal))
     setLoading(false)
-
-    if (dbError) {
-      setGlobalError('データベースへの登録に失敗しました。もう一度お試しください。')
-      return
-    }
+    if (!res.ok) { setFailure(res.reason); return }
+    savedRef.current = true
+    clearDraft(DRAFT_KEY)
     router.push('/games')
+  }
+
+  // 入力中のセルを確定してから登録する（スマホではボタンを押しても入力欄が閉じないことがある）
+  const submitRef = useRef(handleSubmit)
+  submitRef.current = handleSubmit
+  const submitNow = () => {
+    flushSync(() => inputRef.current?.blur())
+    submitRef.current()
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -587,6 +619,8 @@ export default function BulkNewPage() {
       <p className="text-sm text-sub2 mb-4">
         表計算ソフトのように使えます。<strong className="text-main">Excelやスプレッドシートから範囲コピーしてそのまま貼り付け</strong>できます。
       </p>
+
+      {draftRestored && <div className="mb-4"><DraftRestored onDiscard={() => { clearAll(); setDraftRestored(false) }} /></div>}
 
       {globalError && (
         <div className="mb-4 flex items-start gap-2 bg-neg/10 border border-neg/40 text-neg-t rounded-xl px-4 py-3 text-sm">
@@ -797,11 +831,13 @@ export default function BulkNewPage() {
         </div>
       )}
 
+      {failure && <div className="mt-4"><SaveError reason={failure} action="登録" onRetry={submitNow} retrying={loading} hasDraft /></div>}
+
       {/* 送信 */}
       <div className="mt-5 flex items-center gap-3 flex-wrap">
         <button
           type="button"
-          onClick={handleSubmit}
+          onClick={submitNow}
           disabled={loading || activeCount === 0}
           className="bg-theme text-on-theme rounded-xl px-6 py-3 font-medium hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         >
