@@ -7,13 +7,13 @@
 
 - **本番 URL**: https://baseball-score-app-seven.vercel.app
 - **リポジトリ**: https://github.com/du0000du/baseball-score-app
-- **スタック**: Next.js 15 App Router (React 19) / Supabase（PostgreSQL + Google OAuth）/ Tailwind CSS / recharts / Vercel
+- **スタック**: Next.js 16 App Router (React 19) / Supabase（PostgreSQL + Google OAuth）/ Tailwind CSS / recharts / Vercel
 - **Supabase プロジェクト**: `baseball-score`（同じ DB に別アプリ「てくてくlog」の `tekuteku_*` テーブル・関数が同居している。**絶対に触らない**）
 
 ## 改修の流れ（必ずこの順で行う）
 
 1. `main` の最新から作業ブランチを切る（`feat/…` `fix/…` `chore/…`）
-2. 変更したら手元で `npx tsc --noEmit` / `npx next lint` / `npx next build` を通す
+2. 変更したら手元で `npx tsc --noEmit` / `npm run lint` / `npx next build` を通す
 3. ブランチを push し、プルリクエストを作る（本文はテンプレートに沿って書く）
 4. GitHub Actions（CI）が通ること、Vercel のプレビュー URL が発行されることを確認する
 5. プレビューをスマホ幅（375px）で開いて確認し、URL とスクリーンショットをユーザーに渡す

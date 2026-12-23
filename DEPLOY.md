@@ -28,7 +28,7 @@ git switch -c feat/xxxx origin/main
 ```bash
 npm ci
 npx tsc --noEmit
-npx next lint
+npm run lint
 NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy npx next build
 ```
 
