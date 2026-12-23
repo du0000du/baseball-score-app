@@ -8,7 +8,7 @@ import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
 import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbackNotice'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Copy, Download, MapPin, SlidersHorizontal } from 'lucide-react'
 import { BadgesCard, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
@@ -675,6 +675,7 @@ export default function StatsPage() {
                           })
                         }
   const headerMenu: PageMenuItem[] = [
+    { label: '球場別の成績を見る', href: '/stats/stadium', icon: MapPin },
     ...(tab === 'batting' && allAtBats.length > 0 ? [
       { label: '打撃成績を CSV で保存', onSelect: exportBattingCsv, icon: Download },
       { label: '打撃成績をコピー', onSelect: copyBattingSummary, icon: Copy },
