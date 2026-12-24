@@ -2,21 +2,18 @@
 
 // 「深掘り」タブの球場別の成績。球場を探す → その球場での打撃・投手・過去の試合を見る。
 // 選んだ球場は URL に持つので、戻るボタンで一覧へ戻れる（&name=球場 / &q=検索語&all=1 はまとめて表示）
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Layers, Search, X } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
 import { calcBattingStats, fmtAvg, fmtDec, fmtERA, formatIP } from '@/lib/stats'
 import { todayJst } from '@/lib/date'
 import { stadiumKey } from '@/lib/hitting-insights'
-import type { AtBat, Game, PitchingStat } from '@/lib/supabase/types'
 import {
-  MIN_AB, MIN_OUTS, recordOf, searchStadiums, shortDate, stadiumList, toRecordGames, type RecordGame, type StadiumRecord,
+  MIN_AB, MIN_OUTS, recordOf, searchStadiums, shortDate, stadiumList, type RecordGame, type StadiumRecord,
 } from '@/lib/stadium-record'
 import { facts, materials, type Level } from '@/lib/stadium-materials'
 import MaterialsBoard from './_MaterialsBoard'
-import { ALL_TEAMS, filterByTeam, type TeamFilter } from '@/lib/team-filter'
 
 const CARD = 'rounded-xl border border-s2 bg-lv1 p-4'
 const H2 = 'text-sm font-semibold text-main'
@@ -30,25 +27,9 @@ function go(params: Record<string, string>, replace = false) {
   if (!replace) window.scrollTo({ top: 0 })
 }
 
-export default function StadiumRecords({ teamFilter }: { teamFilter: TeamFilter }) {
+export default function StadiumRecords({ games, oneTeam }: { games: RecordGame[]; oneTeam: boolean }) {
   const params = useSearchParams()
-  const [loaded, setLoaded] = useState<RecordGame[] | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  const load = useCallback(async () => {
-    const supabase = createClient()
-    const [g, p] = await Promise.all([
-      supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: true }),
-      supabase.from('pitching_stats').select('*'),
-    ])
-    // 片方だけ読めた状態で出すと「登板なし」などと誤って見えるので、両方そろったときだけ表示する
-    if (g.error || p.error) { setFailed(true); return }
-    setLoaded(toRecordGames(g.data as (Game & { at_bats: AtBat[] })[], p.data as PitchingStat[]))
-  }, [])
-  useEffect(() => { load() }, [load])
-
-  const games = useMemo(() => loaded && filterByTeam(loaded, teamFilter), [loaded, teamFilter])
-  const list = useMemo(() => stadiumList(games ?? []), [games])
+  const list = useMemo(() => stadiumList(games), [games])
   // 入力中の文字は画面側で持つ（URL から戻すと、日本語の変換中に文字が崩れる）。URL へは球場を選ぶときに書く
   const [text, setText] = useState(params.get('q') ?? '')
   const all = params.get('all') === '1'
@@ -56,18 +37,6 @@ export default function StadiumRecords({ teamFilter }: { teamFilter: TeamFilter 
   const pick = (next: Record<string, string>) => { go({ q: text }, true); go({ q: text, ...next }) }
   const name = params.get('name') ?? ''
   const found = useMemo(() => (query.trim() ? searchStadiums(list, query) : list), [list, query])
-
-  if (failed) {
-    return (
-      <Shell>
-        <div role="alert" className={`${CARD} py-10 text-center text-sm text-main`}>
-          <p>成績を読み込めませんでした。</p>
-          <button type="button" onClick={() => { setFailed(false); load() }} className="btn mt-3 min-h-11 px-5 rounded-lg border border-s2 font-semibold text-theme">もう一度読み込む</button>
-        </div>
-      </Shell>
-    )
-  }
-  if (!games) return <Shell><div role="status" className={`${CARD} h-64 flex items-center justify-center text-sm text-sub2`}>読み込み中...</div></Shell>
 
   const one = name ? list.find(s => s.key === stadiumKey(name)) : undefined
   if (name || (all && found.length > 0)) {
@@ -78,7 +47,7 @@ export default function StadiumRecords({ teamFilter }: { teamFilter: TeamFilter 
         names={name ? [] : found.map(s => s.name)}
         here={recordOf(picked.flatMap(s => s.games))}
         all={recordOf(games)}
-        oneTeam={teamFilter !== ALL_TEAMS}
+        oneTeam={oneTeam}
         onBack={() => go({ q: text })}
       />
     )
