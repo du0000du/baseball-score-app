@@ -66,15 +66,18 @@ export function slotLines(turns: Turn[], def: SplitDef): { career: SlotLine; sea
   }
 }
 
-/** 値が一番良い区分の番号。打数が足りない区分は除く。比べる相手がいない・全部同じなら空 */
-export function bestSlots(line: SlotLine, get: (s: BattingStats) => number | null, higherIsBetter = true): number[] {
-  const rows = line.slots.map((s, i) => ({ i, v: s.ab >= MIN_SLOT_AB ? get(s) : null }))
-    .filter((r): r is { i: number; v: number } => r.v !== null)
-  if (rows.length < 2) return []
-  const vs = rows.map(r => r.v)
+/** 一番良い値の番号。null は除く。比べる相手がいない・全部同じなら空 */
+export function pickBest(values: (number | null)[], higherIsBetter: boolean): number[] {
+  const vs = values.filter((v): v is number => v !== null)
+  if (vs.length < 2) return []
   const top = higherIsBetter ? Math.max(...vs) : Math.min(...vs)
   if (vs.every(v => v === top)) return []
-  return rows.filter(r => r.v === top).map(r => r.i)
+  return values.flatMap((v, i) => (v === top ? [i] : []))
+}
+
+/** 値が一番良い区分の番号。打数が足りない区分は除く */
+export function bestSlots(line: SlotLine, get: (s: BattingStats) => number | null, higherIsBetter = true): number[] {
+  return pickBest(line.slots.map(s => (s.ab >= MIN_SLOT_AB ? get(s) : null)), higherIsBetter)
 }
 
 /** 前の打席の結果を種類ごとに細かく分けた成績（打席の多い順） */
