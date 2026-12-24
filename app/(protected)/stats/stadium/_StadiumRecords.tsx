@@ -1,7 +1,7 @@
 'use client'
 
-// 球場別の成績。球場を探す → その球場での打撃・投手・過去の試合を見る。
-// 選んだ球場は URL に持つので、戻るボタンで一覧へ戻れる（?name=球場 / ?q=検索語&all=1 はまとめて表示）
+// 「深掘り」タブの球場別の成績。球場を探す → その球場での打撃・投手・過去の試合を見る。
+// 選んだ球場は URL に持つので、戻るボタンで一覧へ戻れる（&name=球場 / &q=検索語&all=1 はまとめて表示）
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -16,23 +16,23 @@ import {
 } from '@/lib/stadium-record'
 import { facts, materials, type Level } from '@/lib/stadium-materials'
 import MaterialsBoard from './_MaterialsBoard'
-import BackLink from '@/app/(protected)/_components/ui/BackLink'
+import { ALL_TEAMS, filterByTeam, type TeamFilter } from '@/lib/team-filter'
 
 const CARD = 'rounded-xl border border-s2 bg-lv1 p-4'
 const H2 = 'text-sm font-semibold text-main'
-const PATH = '/stats/stadium'
+const PATH = '/stats?view=stadium'
 const fmtOps = (v: number | null) => fmtDec(v, 3).replace(/^0/, '')
 
 /** 画面の読み直しをせずに URL だけ変える（Next.js が useSearchParams に反映する） */
 function go(params: Record<string, string>, replace = false) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '')).toString()
-  window.history[replace ? 'replaceState' : 'pushState'](null, '', q ? `${PATH}?${q}` : PATH)
+  window.history[replace ? 'replaceState' : 'pushState'](null, '', q ? `${PATH}&${q}` : PATH)
   if (!replace) window.scrollTo({ top: 0 })
 }
 
-export default function StadiumRecords() {
+export default function StadiumRecords({ teamFilter }: { teamFilter: TeamFilter }) {
   const params = useSearchParams()
-  const [games, setGames] = useState<RecordGame[] | null>(null)
+  const [loaded, setLoaded] = useState<RecordGame[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
@@ -43,10 +43,11 @@ export default function StadiumRecords() {
     ])
     // 片方だけ読めた状態で出すと「登板なし」などと誤って見えるので、両方そろったときだけ表示する
     if (g.error || p.error) { setFailed(true); return }
-    setGames(toRecordGames(g.data as (Game & { at_bats: AtBat[] })[], p.data as PitchingStat[]))
+    setLoaded(toRecordGames(g.data as (Game & { at_bats: AtBat[] })[], p.data as PitchingStat[]))
   }, [])
   useEffect(() => { load() }, [load])
 
+  const games = useMemo(() => loaded && filterByTeam(loaded, teamFilter), [loaded, teamFilter])
   const list = useMemo(() => stadiumList(games ?? []), [games])
   // 入力中の文字は画面側で持つ（URL から戻すと、日本語の変換中に文字が崩れる）。URL へは球場を選ぶときに書く
   const [text, setText] = useState(params.get('q') ?? '')
@@ -77,6 +78,7 @@ export default function StadiumRecords() {
         names={name ? [] : found.map(s => s.name)}
         here={recordOf(picked.flatMap(s => s.games))}
         all={recordOf(games)}
+        oneTeam={teamFilter !== ALL_TEAMS}
         onBack={() => go({ q: text })}
       />
     )
@@ -132,9 +134,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div>
-        <BackLink href="/stats">成績</BackLink>
-        <h1 className="text-2xl font-bold text-accent">球場別の成績</h1>
-        <p className="mt-1 text-sm text-sub1">試合前に、その球場での自分を振り返れます。</p>
+        <h2 className="text-lg font-bold text-main">球場別の成績</h2>
+        <p className="mt-0.5 text-sm text-sub1">試合前に、その球場での自分を振り返れます。全シーズンの記録です。</p>
       </div>
       {children}
     </div>
@@ -169,7 +170,7 @@ const VERDICT: Record<Level, { label: string; cls: string }> = {
   few: { label: '記録が少なめ', cls: 'bg-lv2 text-sub1' },
 }
 
-function Detail({ title, names, here, all, onBack }: { title: string; names: string[]; here: StadiumRecord; all: StadiumRecord; onBack: () => void }) {
+function Detail({ title, names, here, all, oneTeam, onBack }: { title: string; names: string[]; here: StadiumRecord; all: StadiumRecord; oneTeam: boolean; onBack: () => void }) {
   const today = todayJst()
   const items = materials(here, all, today)
   const levelFor = (key: string): Level => items.find(m => m.key === key)?.level ?? 'few'
@@ -184,7 +185,7 @@ function Detail({ title, names, here, all, onBack }: { title: string; names: str
         <button type="button" onClick={onBack} className="inline-flex min-h-11 -ml-1 items-center gap-1 pr-2 text-sm text-sub1 hover:text-main">
           <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />球場を選び直す
         </button>
-        <h1 className="text-2xl font-bold text-accent break-words">{title}</h1>
+        <h2 className="text-xl font-bold text-accent break-words">{title}</h2>
         {names.length > 0 && <p className="mt-1 text-xs text-sub2 break-words">{names.join('、')}</p>}
         {here.games.length > 0 && (
           <p className="mt-1 text-sm text-sub1 tabular-nums">
@@ -196,7 +197,7 @@ function Detail({ title, names, here, all, onBack }: { title: string; names: str
       {here.games.length === 0 ? (
         <div className={`${CARD} py-10 text-center`}>
           <p className="text-sm font-semibold text-main">この球場での記録はありません</p>
-          <p className="mt-2 text-sm text-sub1">はじめての球場なら、それが一番の言い訳になります。</p>
+          <p className="mt-2 text-sm text-sub1">{oneTeam ? '選んでいるチームの記録だけを見ています。上のチームを「全チーム」にすると、ほかのチームの記録も含めて探せます。' : 'はじめての球場なら、それが一番の言い訳になります。'}</p>
         </div>
       ) : (
         <>

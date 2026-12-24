@@ -347,7 +347,7 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
 
           {/* 試合前に、その球場での成績を振り返る */}
           {typedGames.length > 0 && (
-            <Link href="/stats/stadium" className="flex items-center gap-3 min-h-14 px-4 rounded-xl border border-s2 bg-lv1 hover:bg-lv2 transition-colors">
+            <Link href="/stats?view=stadium" className="flex items-center gap-3 min-h-14 px-4 rounded-xl border border-s2 bg-lv1 hover:bg-lv2 transition-colors">
               <MapPin className="w-5 h-5 text-theme shrink-0" aria-hidden />
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-semibold text-main">球場別の成績を見る</span>

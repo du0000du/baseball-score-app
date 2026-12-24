@@ -8,13 +8,14 @@ import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import PageHeader, { type PageMenuItem } from '@/app/(protected)/_components/ui/PageHeader'
 import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbackNotice'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
-import { ChevronDown, Copy, Download, MapPin, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
 import { BadgesCard, SummaryKpis } from './_AnalysisSections'
 import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { safeLoad } from '@/lib/safe-write'
 import { STATS_SEASON_KEY, autoSeason, currentYearJst, loadDefaultSeason, seasonOptions } from '@/lib/season'
 import { MonthlyHittingCard, StadiumHrCard } from './_HittingInsights'
+import DeepDive from './_DeepDive'
 import PitchingInsights, { type PitchingAnalysis } from './_PitchingInsights'
 import { toOutings } from '@/lib/pitching-insights'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
@@ -48,8 +49,8 @@ interface GameWithAtBats extends Game {
   at_bats: AtBat[]
 }
 
-// U-6a: 7タブを4タブに（打撃・投手・打席ログ・分析）。打撃と分析は中で表示を切り替える
-type Tab = 'batting' | 'pitching' | 'log' | 'analytics'
+// U-6a: 打撃・投手・打席ログ・分析・深掘り。打撃と分析は中で表示を切り替える
+type Tab = 'batting' | 'pitching' | 'log' | 'analytics' | 'deep'
 type BattingView = 'season' | 'per-game' | 'yearly'
 type PitchingView = 'season' | 'per-game' | 'yearly'
 // U-6c: 分析は「全体サマリー／打撃分析／投手分析」。打撃分析の中は「内訳／推移／条件別／打球」
@@ -171,6 +172,7 @@ const TAB_LIST: { key: Tab; label: string }[] = [
   { key: 'pitching',  label: '投手' },
   { key: 'log',       label: '打席ログ' },
   { key: 'analytics', label: '分析' },
+  { key: 'deep',      label: '深掘り' },
 ]
 
 // B-5: CSV の1セル。カンマ・改行・ダブルクォートを含む値（チーム名・対戦相手など）を囲む
@@ -242,7 +244,7 @@ export default function StatsPage() {
   // sessionStorage からタブ・シーズンを復元（SSR対策: useEffect で実行）
   useEffect(() => {
     const saved = sessionStorage.getItem('baseball_stats_tab')
-    const validTabs: Tab[] = ['batting', 'pitching', 'log', 'analytics']
+    const validTabs: Tab[] = TAB_LIST.map(t => t.key)
     if (saved && validTabs.includes(saved as Tab)) {
       setTab(saved as Tab)
     } else if (saved && LEGACY_TAB[saved]) {
@@ -266,6 +268,11 @@ export default function StatsPage() {
       sessionStorage.setItem('baseball_stats_tab', 'batting')
       sessionStorage.setItem('baseball_stats_batting_view', 'yearly')
       window.history.replaceState(null, '', window.location.pathname)
+    }
+    // ホームや試合詳細の球場名から（/stats?view=stadium&name=球場）。深掘りタブの球場別を開く
+    if (params.get('view') === 'stadium') {
+      setTab('deep')
+      sessionStorage.setItem('baseball_stats_tab', 'deep')
     }
     const av = sessionStorage.getItem('baseball_stats_analytics_view')
     if (av === 'summary' || av === 'batting' || av === 'pitching') setAnalyticsView(av)
@@ -318,6 +325,7 @@ export default function StatsPage() {
     'pitching':  '投手成績',
     'log':       '打席ログ',
     'analytics': '分析',
+    'deep':      '深掘り',
   }
   useEffect(() => {
     document.title = `${TAB_TITLES[tab]} | 草野球記録`
@@ -400,7 +408,7 @@ export default function StatsPage() {
   }, [periodPreset, customFrom, customTo, opponentFilter])
 
   // M-1: スワイプでタブ遷移（縦スクロール競合防止）
-  const SWIPE_TABS: Tab[] = ['batting', 'pitching', 'log', 'analytics']
+  const SWIPE_TABS: Tab[] = TAB_LIST.map(t => t.key)
   const handleTouchStart = (e: React.TouchEvent) => {
     // 横スクロールできる表（年度別・試合別など）の上で始まったスワイプは、表のスクロールとして扱いタブを切り替えない
     if (startsInHorizontalScroller(e.target, e.currentTarget)) {
@@ -436,7 +444,16 @@ export default function StatsPage() {
   }
 
   const handleTabChange = (newTab: Tab) => {
-    if (newTab === tab) return
+    if (newTab === tab) {
+      // 球場の詳細を見ているときに「深掘り」を押したら、球場の一覧へ戻す
+      if (tab === 'deep' && window.location.search) {
+        window.history.pushState(null, '', '/stats')
+        window.scrollTo({ top: 0 })
+      }
+      return
+    }
+    // 別のタブへ移ったら、深掘りで選んでいた球場は URL から外す
+    if (window.location.search) window.history.replaceState(null, '', '/stats')
     // M7-3: 現在のスクロール位置を保存してからタブ切り替え
     scrollPositions.current[tab] = window.scrollY
     sessionStorage.setItem('baseball_stats_tab', newTab)
@@ -675,7 +692,6 @@ export default function StatsPage() {
                           })
                         }
   const headerMenu: PageMenuItem[] = [
-    { label: '球場別の成績を見る', href: '/stats/stadium', icon: MapPin },
     ...(tab === 'batting' && allAtBats.length > 0 ? [
       { label: '打撃成績を CSV で保存', onSelect: exportBattingCsv, icon: Download },
       { label: '打撃成績をコピー', onSelect: copyBattingSummary, icon: Copy },
@@ -689,8 +705,9 @@ export default function StatsPage() {
   return (
     <div className="space-y-4">
       {/* U-6a: 見出し＋シーズン選択＋「…」メニュー（CSV・コピー・年度別） */}
+      {/* 深掘りは全シーズンの記録を使うので、シーズンと絞り込みは出さない */}
       <PageHeader title="成績" menu={headerMenu}>
-        <select
+        {tab !== 'deep' && <select
           value={season}
           aria-label="シーズン"
           onChange={(e) => handleSeasonChange(e.target.value === 'all' ? 'all' : parseInt(e.target.value))}
@@ -700,9 +717,9 @@ export default function StatsPage() {
           {years.map((y) => (
             <option key={y} value={y}>{y}年</option>
           ))}
-        </select>
+        </select>}
       </PageHeader>
-      {seasonSource === 'auto' && season !== 'all' && season !== currentYear && (
+      {tab !== 'deep' && seasonSource === 'auto' && season !== 'all' && season !== currentYear && (
         <SeasonFallbackNotice currentYear={currentYear} shownYear={season} />
       )}
       {/* S-3: 任意軸フィルタバー（全タブ横断） */}
@@ -710,7 +727,7 @@ export default function StatsPage() {
         {/* U-11: チームと絞り込みを1行にまとめる（チームは2つ以上のときだけ出る） */}
         <div className="flex items-center gap-2">
           <TeamSwitcher compact teams={teams} selected={teamFilter} onChange={setTeamFilter} />
-          <button
+          {tab !== 'deep' && <button
             type="button"
             onClick={() => setFilterOpen(o => !o)}
             className={`flex items-center gap-1.5 px-3 h-11 shrink-0 whitespace-nowrap rounded-xl border text-sm font-medium transition-colors ${
@@ -728,10 +745,10 @@ export default function StatsPage() {
               </span>
             )}
             <ChevronDown className={`w-4 h-4 text-sub2 transition-transform ${filterOpen ? 'rotate-180' : ''}`} aria-hidden />
-          </button>
+          </button>}
 
         </div>
-          {filterActive && (
+          {tab !== 'deep' && filterActive && (
             <div className="flex items-center gap-x-2 min-h-11 px-1">
               <span className="text-xs text-sub1 shrink-0">
                 <span className="font-semibold text-main">{games.length}</span>
@@ -757,7 +774,7 @@ export default function StatsPage() {
             </div>
           )}
 
-        {filterOpen && (
+        {tab !== 'deep' && filterOpen && (
           <div className="bg-lv1 border border-s2 rounded-xl p-4 space-y-3">
             {/* 期間 */}
             <div>
@@ -829,16 +846,16 @@ export default function StatsPage() {
         )}
       </div>
 
-      {/* U-6a: タブは4つ。375px でも横スクロールせずに収まる（均等割り） */}
+      {/* U-6a: タブは5つ。320px でも横スクロールせずに収まる（均等割り） */}
       <div className="sticky top-0 z-30 bg-lv2 border-b border-s2 -mx-4 px-4">
-        <div role="tablist" aria-label="成績の表示" className="max-w-5xl mx-auto grid grid-cols-4">
+        <div role="tablist" aria-label="成績の表示" className="max-w-5xl mx-auto flex">
           {TAB_LIST.map(({ key, label }) => (
             <button
               key={key}
               role="tab"
               aria-selected={tab === key}
               onClick={() => handleTabChange(key)}
-              className={`min-h-11 px-1 text-sm font-medium whitespace-nowrap border-b-2 -mb-px outline-none transition-colors duration-150 ${
+              className={`flex-auto min-h-11 px-1 text-sm font-medium whitespace-nowrap border-b-2 -mb-px outline-none transition-colors duration-150 ${
                 tab === key
                   ? 'text-theme border-theme'
                   : 'text-sub2 hover:text-main border-transparent'
@@ -919,6 +936,8 @@ export default function StatsPage() {
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
+
+          {tab === 'deep' && <DeepDive teamFilter={teamFilter} />}
 
           {/* タブ1: シーズン累計 */}
           {tab === 'batting' && battingView === 'season' && (

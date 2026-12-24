@@ -193,7 +193,7 @@ export default function GameDetailPage() {
             <div className="text-sm text-sub1">{formatDate(game.game_date)}</div>
             {game.stadium && (
               <Link
-                href={`/stats/stadium?name=${encodeURIComponent(game.stadium)}`}
+                href={`/stats?view=stadium&name=${encodeURIComponent(game.stadium)}`}
                 aria-label={`${game.stadium}での成績を見る`}
                 className="-my-1.5 flex min-h-11 items-center gap-1 min-w-0 text-xs text-theme"
               >
