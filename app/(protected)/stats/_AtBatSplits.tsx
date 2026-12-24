@@ -1,12 +1,14 @@
 'use client'
 
-// 「深掘り」タブの打席別。その試合の何打席目かで打撃成績を分け、通算とシーズンごとに見せる。
+// 「深掘り」タブの打席別・前の打席別。打席を4つに分けた打撃成績を、通算とシーズンごとに見せる。
 import { useMemo, useState } from 'react'
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
 import { fmtAvg, fmtDec } from '@/lib/stats'
-import type { BattingStats } from '@/lib/supabase/types'
+import { RESULT_TYPE_LABELS, type BattingStats } from '@/lib/supabase/types'
 import type { RecordGame } from '@/lib/stadium-record'
-import { bestSlots, MIN_SLOT_AB, SLOTS, slotLines, type SlotLine } from '@/lib/at-bat-order'
+import {
+  bestSlots, BY_NUMBER, BY_PREVIOUS, byPreviousResult, MIN_SLOT_AB, slotLines, toTurns, type SlotLine, type SplitDef, type Turn,
+} from '@/lib/at-bat-splits'
 
 const CARD = 'rounded-xl border border-s2 bg-lv1 p-4'
 const H2 = 'text-sm font-semibold text-main'
@@ -21,12 +23,34 @@ const METRICS: Record<Metric, { label: string; get: (s: BattingStats) => number 
   hrs: { label: '本塁打', get: s => s.hrs, fmt: s => (s.pa === 0 ? '–' : String(s.hrs)) },
 }
 
-export default function AtBatOrder({ games }: { games: RecordGame[] }) {
-  const { career, seasons } = useMemo(() => slotLines(games), [games])
+interface View {
+  def: SplitDef
+  title: string
+  description: string
+  /** 4つを合わせた列の名前 */
+  total: string
+}
+const NUMBER_VIEW: View = {
+  def: BY_NUMBER, title: '打席別の打撃成績', description: 'その試合の何打席目かで分けた成績です。', total: '全打席',
+}
+const PREVIOUS_VIEW: View = {
+  def: BY_PREVIOUS, title: '前の打席別の打撃成績', description: '同じ試合の1つ前の打席の結果で分けた成績です。第1打席は含みません。', total: '全体',
+}
+
+export function AtBatNumber({ games }: { games: RecordGame[] }) {
+  return <Splits games={games} view={NUMBER_VIEW} />
+}
+export function PreviousAtBat({ games }: { games: RecordGame[] }) {
+  return <Splits games={games} view={PREVIOUS_VIEW} />
+}
+
+function Splits({ games, view }: { games: RecordGame[]; view: View }) {
+  const turns = useMemo(() => toTurns(games), [games])
+  const { career, seasons } = useMemo(() => slotLines(turns, view.def), [turns, view])
   const [picked, setPicked] = useState('all')
 
   if (career.all.pa === 0) {
-    return <div className={`${CARD} py-12 text-center text-sm text-sub2`}>打席を記録すると、ここに打席別の成績が出ます</div>
+    return <div className={`${CARD} py-12 text-center text-sm text-sub2`}>打席を記録すると、ここに成績が出ます</div>
   }
   // チームを替えて、選んでいた年の記録がなくなったときは通算に戻す
   const season = seasons.find(s => String(s.season) === picked)
@@ -37,8 +61,8 @@ export default function AtBatOrder({ games }: { games: RecordGame[] }) {
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-main">打席別の打撃成績</h2>
-          <p className="mt-0.5 text-sm text-sub1">その試合の何打席目かで分けた成績です。</p>
+          <h2 className="text-lg font-bold text-main">{view.title}</h2>
+          <p className="mt-0.5 text-sm text-sub1">{view.description}</p>
         </div>
         <select
           value={season ? picked : 'all'} aria-label="集計する範囲" onChange={e => setPicked(e.target.value)}
@@ -48,28 +72,30 @@ export default function AtBatOrder({ games }: { games: RecordGame[] }) {
           {seasons.map(s => <option key={s.season} value={String(s.season)}>{s.season}年</option>)}
         </select>
       </div>
-      <AvgBars line={line} name={name} />
-      <Detail line={line} name={name} />
-      <SeasonGrid career={career} seasons={seasons} />
+      <AvgBars line={line} name={name} view={view} />
+      <Detail line={line} name={name} view={view} />
+      <SeasonGrid career={career} seasons={seasons} view={view} />
+      {view.def === BY_PREVIOUS && <ByResult turns={season ? turns.filter(t => t.season === season.season) : turns} name={name} />}
     </div>
   )
 }
 
-function AvgBars({ line, name }: { line: SlotLine; name: string }) {
+function AvgBars({ line, name, view }: { line: SlotLine; name: string; view: View }) {
+  const { slots } = view.def
   const best = bestSlots(line, s => s.avg)
   const max = Math.max(0.001, line.all.avg ?? 0, ...line.slots.map(s => s.avg ?? 0))
   return (
-    <section className={CARD} aria-label="打席別の打率">
-      <h2 className={H2}>打席別の打率 <span className="text-xs font-normal text-sub2">{name}</span></h2>
+    <section className={CARD} aria-label="打率の比較">
+      <h2 className={H2}>打率の比較 <span className="text-xs font-normal text-sub2">{name}</span></h2>
       {best.length > 0 && (
         <p className="mt-1 text-sm text-sub1">
-          一番打てるのは<b className="text-theme">{best.map(i => SLOTS[i].label).join('と')}</b>（{rate(line.slots[best[0]].avg)}）です。
+          一番打てるのは<b className="text-theme">{best.map(i => slots[i].label).join('と')}</b>（{rate(line.slots[best[0]].avg)}）です。
         </p>
       )}
       <ul className="mt-3 space-y-2">
         {line.slots.map((s, i) => (
-          <li key={SLOTS[i].label} className="grid grid-cols-[4.25rem_1fr_2.5rem] items-center gap-x-2 text-sm tabular-nums">
-            <span className="whitespace-nowrap text-main">{SLOTS[i].label}</span>
+          <li key={slots[i].label} className="grid grid-cols-[4.75rem_1fr_2.5rem] items-center gap-x-2 text-sm tabular-nums">
+            <span className="whitespace-nowrap text-main">{slots[i].label}</span>
             <span className="relative h-6 overflow-hidden rounded bg-lv2" aria-hidden>
               <span className="absolute inset-y-0 left-0 rounded" style={{
                 width: `${((s.avg ?? 0) / max) * 100}%`,
@@ -83,8 +109,8 @@ function AvgBars({ line, name }: { line: SlotLine; name: string }) {
         ))}
       </ul>
       <p className="mt-3 text-xs text-sub2 leading-relaxed">
-        点線は全打席の打率 {rate(line.all.avg)} です。
-        {line.slots.some(s => s.pa > 0 && s.ab < MIN_SLOT_AB) && `色の薄い打席は${MIN_SLOT_AB}打数未満のため、比べる対象から外しています。`}
+        点線は{view.total}の打率 {rate(line.all.avg)} です。
+        {line.slots.some(s => s.pa > 0 && s.ab < MIN_SLOT_AB) && `色の薄い棒は${MIN_SLOT_AB}打数未満のため、比べる対象から外しています。`}
       </p>
     </section>
   )
@@ -110,16 +136,16 @@ const ROWS: Row[] = [
 ]
 const TH = 'py-2 text-right font-medium whitespace-nowrap'
 
-function Detail({ line, name }: { line: SlotLine; name: string }) {
+function Detail({ line, name, view }: { line: SlotLine; name: string; view: View }) {
   return (
-    <section className={CARD} aria-label="打席別のくわしい成績">
+    <section className={CARD} aria-label="くわしい成績">
       <h2 className={H2}>くわしい成績 <span className="text-xs font-normal text-sub2">{name}</span></h2>
       <table className="mt-2 w-full table-fixed text-right text-xs tabular-nums">
         <thead>
           <tr className="border-b border-s2 text-sub2">
             <th className="w-[3.5rem]"><span className="sr-only">項目</span></th>
-            {SLOTS.map(s => <th key={s.label} scope="col" className={TH}>{s.short}</th>)}
-            <th scope="col" className={TH}>全打席</th>
+            {view.def.slots.map(s => <th key={s.label} scope="col" className={TH}>{s.short}</th>)}
+            <th scope="col" className={TH}>{view.total}</th>
           </tr>
         </thead>
         <tbody>
@@ -135,12 +161,12 @@ function Detail({ line, name }: { line: SlotLine; name: string }) {
           })}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-sub2 leading-relaxed">率の項目は、{MIN_SLOT_AB}打数以上の中で一番良い打席に色を付けています（三振率は低いほど良い）。</p>
+      <p className="mt-2 text-xs text-sub2 leading-relaxed">率の項目は、{MIN_SLOT_AB}打数以上の中で一番良いところに色を付けています（三振率は低いほど良い）。</p>
     </section>
   )
 }
 
-function SeasonGrid({ career, seasons }: { career: SlotLine; seasons: SlotLine[] }) {
+function SeasonGrid({ career, seasons, view }: { career: SlotLine; seasons: SlotLine[]; view: View }) {
   const [metric, setMetric] = useState<Metric>('avg')
   const m = METRICS[metric]
   const row = (l: SlotLine) => {
@@ -159,7 +185,7 @@ function SeasonGrid({ career, seasons }: { career: SlotLine; seasons: SlotLine[]
     )
   }
   return (
-    <section className={CARD} aria-label="シーズンごとの打席別成績">
+    <section className={CARD} aria-label="シーズンごとの比較">
       <h2 className={H2}>シーズンごとの比較</h2>
       <div className="mt-3">
         <SegmentedControl<Metric> size="sm" ariaLabel="比べる項目" value={metric} onChange={setMetric}
@@ -169,15 +195,43 @@ function SeasonGrid({ career, seasons }: { career: SlotLine; seasons: SlotLine[]
         <thead>
           <tr className="text-sub2">
             <th className="w-10"><span className="sr-only">シーズン</span></th>
-            {SLOTS.map(s => <th key={s.label} scope="col" className="pb-1 font-medium whitespace-nowrap">{s.short}</th>)}
-            <th scope="col" className="pb-1 font-medium whitespace-nowrap">全打席</th>
+            {view.def.slots.map(s => <th key={s.label} scope="col" className="pb-1 font-medium whitespace-nowrap">{s.short}</th>)}
+            <th scope="col" className="pb-1 font-medium whitespace-nowrap">{view.total}</th>
           </tr>
         </thead>
         <tbody>{seasons.map(row)}{seasons.length > 1 && row(career)}</tbody>
       </table>
       <p className="mt-2 text-xs text-sub2 leading-relaxed">
-        色が付いているのが、その年に一番{metric === 'hrs' ? '多い' : '良い'}打席です。{metric !== 'hrs' && `文字の薄い打席は${MIN_SLOT_AB}打数未満です。`}
+        色が付いているのが、その年に一番{metric === 'hrs' ? '多い' : '良い'}ところです。{metric !== 'hrs' && `文字の薄いところは${MIN_SLOT_AB}打数未満です。`}
       </p>
+    </section>
+  )
+}
+
+/** 前の打席の結果を、単打・内野ゴロなどの種類まで分けた表 */
+function ByResult({ turns, name }: { turns: Turn[]; name: string }) {
+  const rows = byPreviousResult(turns)
+  if (rows.length === 0) return null
+  return (
+    <section className={CARD} aria-label="前の打席の結果の種類別">
+      <h2 className={H2}>もっと細かく <span className="text-xs font-normal text-sub2">{name}・打席の多い順</span></h2>
+      <table className="mt-2 w-full table-fixed text-right text-xs tabular-nums">
+        <thead>
+          <tr className="border-b border-s2 text-sub2">
+            <th scope="col" className="w-[32%] py-2 text-left font-medium">前の打席</th>
+            {['打席', '打率', 'OPS', '本塁打'].map(h => <th key={h} scope="col" className={TH}>{h}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ type, stats: s }) => (
+            <tr key={type} className={`border-b border-s2 last:border-0 ${s.ab < MIN_SLOT_AB ? 'text-sub2' : 'text-main'}`}>
+              <th scope="row" className="py-2 text-left font-medium">{RESULT_TYPE_LABELS[type]}</th>
+              <td>{s.pa}</td><td className="font-semibold">{rate(s.avg)}</td><td>{ops(s.ops)}</td><td>{s.hrs}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-sub2 leading-relaxed">文字の薄い行は{MIN_SLOT_AB}打数未満です。上の「凡打」には、ゴロ・フライ・ライナーのほか、エラー・野選・犠打・犠飛も入ります。</p>
     </section>
   )
 }

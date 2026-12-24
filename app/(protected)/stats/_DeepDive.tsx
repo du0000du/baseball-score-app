@@ -8,12 +8,13 @@ import { createClient } from '@/lib/supabase/client'
 import { ALL_TEAMS, filterByTeam, type TeamFilter } from '@/lib/team-filter'
 import { toRecordGames, type RecordGame } from '@/lib/stadium-record'
 import type { AtBat, Game, PitchingStat } from '@/lib/supabase/types'
-import AtBatOrder from './_AtBatOrder'
+import { AtBatNumber, PreviousAtBat } from './_AtBatSplits'
 import StadiumRecords from './stadium/_StadiumRecords'
 
 const AXES: { value: string; label: string; Component: ComponentType<{ games: RecordGame[]; oneTeam: boolean }> }[] = [
   { value: 'stadium', label: '球場別', Component: StadiumRecords },
-  { value: 'at-bat', label: '打席別', Component: AtBatOrder },
+  { value: 'at-bat', label: '打席別', Component: AtBatNumber },
+  { value: 'previous', label: '前の打席別', Component: PreviousAtBat },
 ]
 const AXIS_KEY = 'baseball_stats_deep_axis'
 const CARD = 'rounded-xl border border-s2 bg-lv1 p-4'
