@@ -16,7 +16,7 @@ import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbac
 import { BADGES } from '@/lib/badges'
 import { autoSeason, currentYearJst, seasonOptions } from '@/lib/season'
 import SectionCard from '@/app/(protected)/_components/ui/SectionCard'
-import { BarChart3, ChevronRight, TriangleAlert } from 'lucide-react'
+import { BarChart3, ChevronRight, MapPin, TriangleAlert } from 'lucide-react'
 import { cookies } from 'next/headers'
 import { ALL_TEAMS, TEAM_COOKIE, filterByTeam, resolveTeamFilter } from '@/lib/team-filter'
 import type { Team } from '@/lib/supabase/types'
@@ -343,6 +343,18 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
               </ol>
               <p className="mt-2 text-xs text-sub2">数字は 安打-打数。本塁打 {recentStats.hrs}・打点 {recentStats.rbi}・盗塁 {recentStats.sb}</p>
             </SectionCard>
+          )}
+
+          {/* 試合前に、その球場での成績を振り返る */}
+          {typedGames.length > 0 && (
+            <Link href="/stats/stadium" className="flex items-center gap-3 min-h-14 px-4 rounded-xl border border-s2 bg-lv1 hover:bg-lv2 transition-colors">
+              <MapPin className="w-5 h-5 text-theme shrink-0" aria-hidden />
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-main">球場別の成績を見る</span>
+                <span className="block text-xs text-sub2 truncate">試合前に、打撃と投手を振り返る</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-sub2 shrink-0" aria-hidden />
+            </Link>
           )}
 
           {/* U-6c: 出塁率・長打率・安打の内訳・実績バッジ・チーム別は成績画面へ移した */}

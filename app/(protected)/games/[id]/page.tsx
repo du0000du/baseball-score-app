@@ -15,7 +15,7 @@ import type { AtBat, Game, PitchingStat, Direction, ResultType } from '@/lib/sup
 import GameNavBar from '@/app/(protected)/_components/GameNavBar'
 import type { NavGame } from '@/app/(protected)/_components/GameNavBar'
 import { OverflowMenu } from '@/app/(protected)/_components/ui/PageHeader'
-import { Check, ChevronLeft, ClipboardList, CircleDot, Copy, MapPin, Pencil, Trash2, UserX } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ClipboardList, CircleDot, Copy, MapPin, Pencil, Trash2, UserX } from 'lucide-react'
 
 function formatDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-')
@@ -192,10 +192,15 @@ export default function GameDetailPage() {
           <div className="min-w-0">
             <div className="text-sm text-sub1">{formatDate(game.game_date)}</div>
             {game.stadium && (
-              <div className="text-xs text-sub2 mt-0.5 flex items-center gap-1 min-w-0">
+              <Link
+                href={`/stats/stadium?name=${encodeURIComponent(game.stadium)}`}
+                aria-label={`${game.stadium}での成績を見る`}
+                className="-my-1.5 flex min-h-11 items-center gap-1 min-w-0 text-xs text-theme"
+              >
                 <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden />
                 <span className="truncate">{game.stadium}</span>
-              </div>
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden />
+              </Link>
             )}
             <div className="text-xl font-bold text-main mt-1 truncate">vs {game.opponent}</div>
           </div>
