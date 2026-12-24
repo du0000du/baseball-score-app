@@ -39,7 +39,11 @@ const nextConfig = {
   },
   // U-6d: 旧「年度別成績」ページは削除し、成績画面の 打撃 › 年度別 へ転送する（ブックマーク対策）
   async redirects() {
-    return [{ source: '/stats/yearly', destination: '/stats?view=yearly', permanent: false }]
+    return [
+      { source: '/stats/yearly', destination: '/stats?view=yearly', permanent: false },
+      // 球場別の成績は、成績画面の 深掘り タブへ移した
+      { source: '/stats/stadium', destination: '/stats?view=stadium', permanent: false },
+    ]
   },
 }
 
