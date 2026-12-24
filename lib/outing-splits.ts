@@ -24,7 +24,7 @@ export const BY_PREVIOUS_OUTING: OutingSplitDef = {
 
 export const BY_FREE_PASSES: OutingSplitDef = {
   slots: [
-    { label: '0個', short: '0個' }, { label: '1〜2個', short: '1〜2個' }, { label: '3〜4個', short: '3〜4個' }, { label: '5個以上', short: '5個〜' },
+    { label: '0個', short: '0' }, { label: '1〜2個', short: '1〜2' }, { label: '3〜4個', short: '3〜4' }, { label: '5個以上', short: '5〜' },
   ],
   slotOf: ({ outing: { ps } }) => {
     const n = ps.walks + ps.hit_batsmen
