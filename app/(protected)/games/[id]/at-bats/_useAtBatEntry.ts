@@ -53,7 +53,7 @@ async function fetchPreviousLineup(supabase: ReturnType<typeof createClient>, ga
       .neq('id', game.id)
     if (game.team_id) q = q.eq('team_id', game.team_id)
     const res = await Promise.race([
-      q.order('game_date', { ascending: false }).limit(1),
+      q.order('game_date', { ascending: false }).order('created_at', { ascending: false }).limit(1),
       new Promise<null>(resolve => setTimeout(() => resolve(null), 3000)),
     ])
     const rows = (res?.data?.[0]?.at_bats ?? []) as Pick<AtBat, 'batting_order' | 'fielding_position' | 'at_bat_number'>[]

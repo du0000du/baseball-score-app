@@ -1,7 +1,8 @@
 'use client'
 
 import { TriangleAlert } from 'lucide-react'
-import { useEffect } from 'react'
+import { startTransition, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 
 export default function Error({
   error,
@@ -10,6 +11,10 @@ export default function Error({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  const router = useRouter()
+  // reset() だけではサーバー側の読み込みをやり直さないので、refresh() も呼ぶ
+  const retry = () => startTransition(() => { router.refresh(); reset() })
+
   useEffect(() => {
     console.error(error)
   }, [error])
@@ -20,14 +25,14 @@ export default function Error({
       <div className="space-y-2">
         <h2 className="text-xl font-bold text-main">エラーが発生しました</h2>
         <p className="text-sm text-sub1">
-          予期しないエラーが発生しました。もう一度お試しください。
+          画面を表示できませんでした。電波の良い場所でもう一度お試しください。
         </p>
         {error.digest && (
           <p className="text-xs text-sub2 font-mono">ID: {error.digest}</p>
         )}
       </div>
       <button
-        onClick={reset}
+        onClick={retry}
         className="px-6 min-h-11 bg-theme text-on-theme font-medium rounded-lg hover:opacity-90 transition-opacity text-sm btn"
       >
         再試行する

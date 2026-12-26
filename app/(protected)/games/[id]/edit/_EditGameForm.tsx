@@ -86,7 +86,7 @@ export default function EditGameForm({
     setError('')
     setSaveFailure(null)
 
-    const season = new Date(form.game_date).getFullYear()
+    const season = parseInt(form.game_date.slice(0, 4), 10)
     const res = await safeWrite(supabase, (_uid, signal) => supabase
       .from('games')
       .update({

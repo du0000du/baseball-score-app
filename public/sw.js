@@ -8,13 +8,26 @@
 // FIX-DASH-STALE: v2 はページHTML/RSCをキャッシュファーストで返していたため、
 // 試合・打席を更新してもダッシュボード等が古いまま表示されていた。
 // v3 でキャッシュ名を変更し（activate 時に v2 を削除）、ページはネットワーク優先にする。
-const CACHE_NAME = 'baseball-v3'
+// v4: 公開のたびに古いファイルが端末にたまり続けていたので、部品とページを分け、それぞれ件数の上限を付ける。
+const STATIC_CACHE = 'baseball-v4-static'
+const PAGE_CACHE = 'baseball-v4-pages'
+const MAX_ENTRIES = { [STATIC_CACHE]: 150, [PAGE_CACHE]: 60 }
 const STATIC_ASSETS = ['/manifest.json']
+
+// 保存し、上限を超えたら古いものから消す（keys() は保存した順に返る）
+async function save(cacheName, req, res) {
+  const cache = await caches.open(cacheName)
+  // 開き直したページを「新しい」と数えるため、いちど消してから入れる
+  if (cacheName === PAGE_CACHE) await cache.delete(req)
+  await cache.put(req, res)
+  const keys = await cache.keys()
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES[cacheName])).map((k) => cache.delete(k)))
+}
 
 // ====== Install ======
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches.open(PAGE_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
   )
   self.skipWaiting()
 })
@@ -23,7 +36,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => !(k in MAX_ENTRIES)).map((k) => caches.delete(k)))
     )
   )
   self.clients.claim()
@@ -46,8 +59,7 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached
         return fetch(req).then((res) => {
           if (res.ok) {
-            const clone = res.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone))
+            event.waitUntil(save(STATIC_CACHE, req, res.clone()).catch(() => {}))
           }
           return res
         })
@@ -60,8 +72,7 @@ self.addEventListener('fetch', (event) => {
     fetch(req)
       .then((res) => {
         if (res.ok && res.type === 'basic') {
-          const clone = res.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone))
+          event.waitUntil(save(PAGE_CACHE, req, res.clone()).catch(() => {}))
         }
         return res
       })

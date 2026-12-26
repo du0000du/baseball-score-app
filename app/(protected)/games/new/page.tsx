@@ -174,7 +174,7 @@ export default function NewGamePage() {
     setError('')
     setSaveFailure(null)
 
-    const season = new Date(form.game_date).getFullYear()
+    const season = parseInt(form.game_date.slice(0, 4), 10)
     const id = (gameIdRef.current ??= newId())
     // U-8: 同じ ID で送り直すと上書きになる。1回目が実は届いていても2試合にならない
     // チームが1つもない人には、先にチームを作ってから保存する
