@@ -9,6 +9,7 @@ import EntrySteps, { STICKY_ACTIONS } from '@/app/(protected)/_components/ui/Ent
 import { createClient } from '@/lib/supabase/client'
 import { SaveError, DraftRestored } from '@/app/(protected)/_components/ui/SaveNotice'
 import { getLocalUserId, newId, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { writeWithTeam } from '@/lib/ensure-team'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import { todayJst } from '@/lib/date'
 import SuggestInput from '@/app/(protected)/_components/SuggestInput'
@@ -176,7 +177,8 @@ export default function NewGamePage() {
     const season = new Date(form.game_date).getFullYear()
     const id = (gameIdRef.current ??= newId())
     // U-8: 同じ ID で送り直すと上書きになる。1回目が実は届いていても2試合にならない
-    const res = await safeWrite(supabase, (uid, signal) => supabase.from('games').upsert({
+    // チームが1つもない人には、先にチームを作ってから保存する
+    const res = await safeWrite(supabase, (uid, signal) => writeWithTeam(supabase, uid, signal, teamId, team => supabase.from('games').upsert({
       id,
       user_id: uid,
       game_date: form.game_date,
@@ -187,8 +189,8 @@ export default function NewGamePage() {
       stadium: form.stadium.trim() || null,
       notes: form.notes.trim() || null,
       season,
-      ...(teamId ? { team_id: teamId } : {}),
-    }).abortSignal(signal))
+      team_id: team,
+    }).abortSignal(signal)))
     busyRef.current = false
 
     // U-8: 圏外をログイン切れと取り違えてログイン画面へ移ると入力が消えるため、画面は移さない
