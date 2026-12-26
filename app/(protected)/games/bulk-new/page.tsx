@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { getLocalUserId, newId, safeWrite, type SaveFailure } from '@/lib/safe-write'
+import { writeWithTeam } from '@/lib/ensure-team'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import { DraftRestored, SaveError } from '@/app/(protected)/_components/ui/SaveNotice'
 import TeamSelect, { useTeams } from '@/app/(protected)/_components/TeamSelect'
@@ -572,7 +573,7 @@ export default function BulkNewPage() {
     }
 
     setLoading(true)
-    const toGame = (row: BulkRow, uid: string) => ({
+    const toGame = (row: BulkRow, uid: string, team: string) => ({
       id: row.id,
       user_id: uid,
       game_date: row.game_date,
@@ -583,12 +584,13 @@ export default function BulkNewPage() {
       stadium: row.stadium.trim() || null,
       notes: row.notes.trim() || null,
       season: parseInt(row.game_date.slice(0, 4), 10),
-      ...(teamId ? { team_id: teamId } : {}),
+      team_id: team,
     })
 
     // 1回の通信でまとめて送る。全部入るか、1件も入らないかのどちらかになる
-    const res = await safeWrite(supabase, (uid, signal) =>
-      supabase.from('games').upsert(active.map(row => toGame(row, uid))).abortSignal(signal))
+    // チームが1つもない人には、先にチームを作ってから保存する
+    const res = await safeWrite(supabase, (uid, signal) => writeWithTeam(supabase, uid, signal, teamId, team =>
+      supabase.from('games').upsert(active.map(row => toGame(row, uid, team))).abortSignal(signal)))
     setLoading(false)
     if (!res.ok) { setFailure(res.reason); return }
     savedRef.current = true
