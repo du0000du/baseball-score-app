@@ -14,13 +14,15 @@ export default async function EditGamePage({ params }: Props) {
 
   if (!user) redirect('/login')
 
-  const { data: game } = await supabase
+  const { data: game, error } = await supabase
     .from('games')
     .select('*')
     .eq('id', id)
     .eq('user_id', user.id)
     .single()
 
+  // PGRST116 = 該当なし、22P02 = ID の形が違う。それ以外は通信などの失敗なので「見つかりません」にしない
+  if (error && error.code !== 'PGRST116' && error.code !== '22P02') throw new Error(`game load failed: ${error.code}`)
   if (!game) notFound()
 
   // 前後ゲームナビ用

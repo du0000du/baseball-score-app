@@ -97,14 +97,18 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   // PERF-2: 全シーズンの games を1回だけ取得し、当年分はメモリ上で導出する
   //         （従来は「当年のgames」と「全期間のgames」を二重取得していた）
   // B-4: 投手成績はチームとシーズンで絞るため games の列も取得し、絞り込みはメモリ上で行う
-  const [{ data: profile, error: profileError }, { data: careerGamesData, error: careerGamesError }, { data: allPitchingData }, { data: teamsData }, cookieStore] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: careerGamesData, error: careerGamesError }, { data: allPitchingData, error: pitchingError }, { data: teamsData }, cookieStore] = await Promise.all([
     supabase.from('users').select('team_name, name').eq('id', user!.id).single(),
-    supabase.from('games').select('*, at_bats(*), pitching_stats(id)').eq('user_id', user!.id).order('game_date', { ascending: true }),
+    supabase.from('games').select('*, at_bats(*), pitching_stats(id)').eq('user_id', user!.id)
+      // 同じ日の試合は登録した順にする（連続安打や直近5試合の順番が入れ替わらないように）
+      .order('game_date', { ascending: true }).order('created_at', { ascending: true }).order('id', { ascending: true }),
     supabase.from('pitching_stats').select('*, games!inner(season, user_id, team_id)').eq('games.user_id', user!.id),
     supabase.from('teams').select('id, name, is_default, status').eq('user_id', user!.id)
       .order('is_default', { ascending: false }).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
     cookies(),
   ])
+  // 読めなかったときに「試合がない」と見せない（error.tsx の「再試行する」を出す）
+  if (careerGamesError || pitchingError) throw new Error(`dashboard load failed: ${(careerGamesError ?? pitchingError)!.code}`)
   // すでにログイン済みで users の行がない人のための予備（ログイン時にも作っている）。PGRST116 = 行がない
   if (!profile && profileError?.code === 'PGRST116') await ensureUserRow(supabase, user!.id, user!.displayName)
   const typedProfile = profile as Pick<User, 'team_name' | 'name'> | null
@@ -127,13 +131,12 @@ export default async function DashboardPage(props: { searchParams: Promise<{ yea
   const displayYear = isAutoYear ? autoSeason(seasons, currentYear) : requestedYear
   const pitchingData = (allPitchingData ?? []).filter((p: { games?: { season?: number } }) => p.games?.season === displayYear)
   // U-12: 打席も投手成績も「出場なし」も1件もなければ、はじめての人とみなす。③で開くのは一番新しい試合
-  const showWelcome = !careerGamesError && allCareerGames.every(g => g.at_bats.length === 0 && !g.pitching_stats?.length && !g.did_not_play)
+  const showWelcome = allCareerGames.every(g => g.at_bats.length === 0 && !g.pitching_stats?.length && !g.did_not_play)
   const firstGame = allCareerGames[allCareerGames.length - 1] ?? null
   // 表示中シーズンの試合は降順（新しい順）— 従来のクエリ順序を再現
   const typedGames = careerGames
     .filter(g => g.season === displayYear)
-    .slice()
-    .sort((a, b) => b.game_date.localeCompare(a.game_date))
+    .reverse()
 
   const allAtBats = typedGames.flatMap((g) => g.at_bats)
   const stats = calcBattingStats(allAtBats)
