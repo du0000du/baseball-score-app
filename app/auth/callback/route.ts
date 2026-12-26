@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     console.error('[auth/callback] OAuth error:', errorParam, errorDescription)
     const redirectUrl = getBaseUrl(request)
     return NextResponse.redirect(
-      `${redirectUrl}/login?error=${encodeURIComponent(errorDescription ?? errorParam)}`
+      `${redirectUrl}/login?error=${errorParam === 'access_denied' ? 'cancelled' : 'failed'}`
     )
   }
 
@@ -30,13 +30,13 @@ export async function GET(request: Request) {
       console.error('[auth/callback] exchangeCodeForSession error:', error.message)
       const redirectUrl = getBaseUrl(request)
       return NextResponse.redirect(
-        `${redirectUrl}/login?error=${encodeURIComponent(error.message)}`
+        `${redirectUrl}/login?error=failed`
       )
     }
   }
 
   const redirectUrl = getBaseUrl(request)
-  return NextResponse.redirect(`${redirectUrl}/login?error=auth_callback_error`)
+  return NextResponse.redirect(`${redirectUrl}/login?error=failed`)
 }
 
 // S-2: リダイレクト先のホストはリクエスト自身の origin に固定する（x-forwarded-host は信用しない）
