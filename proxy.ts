@@ -1,6 +1,13 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+/** 移動させるときも、更新した（または消した）ログイン情報の cookie を渡す。渡さないと古いログイン情報が端末に残る */
+function redirectWithCookies(url: URL, from: NextResponse): NextResponse {
+  const res = NextResponse.redirect(url)
+  from.cookies.getAll().forEach(c => res.cookies.set(c))
+  return res
+}
+
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
 
@@ -35,13 +42,13 @@ export async function proxy(request: NextRequest) {
   if (!user && pathname !== '/privacy' && !pathname.startsWith('/login') && !pathname.startsWith('/auth') && pathname !== '/api/keepalive') {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
-    return NextResponse.redirect(url)
+    return redirectWithCookies(url, supabaseResponse)
   }
 
   if (user && pathname === '/login') {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
-    return NextResponse.redirect(url)
+    return redirectWithCookies(url, supabaseResponse)
   }
 
   return supabaseResponse

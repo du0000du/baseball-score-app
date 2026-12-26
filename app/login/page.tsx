@@ -31,14 +31,15 @@ function useInAppBrowser(): 'line' | 'other' | null {
 
 function LoginForm() {
   const [loading, setLoading] = useState(false)
-  const [authError, setAuthError] = useState<string | null>(null)
+  const [authError, setAuthError] = useState<'cancelled' | 'failed' | null>(null)
   const searchParams = useSearchParams()
   const supabase = createClient()
   const inApp = useInAppBrowser()
 
   useEffect(() => {
     const error = searchParams.get('error')
-    if (error) setAuthError(error)
+    // URL の文字はそのまま出さず、決まった文言だけを出す
+    if (error) setAuthError(error === 'cancelled' ? 'cancelled' : 'failed')
   }, [searchParams])
 
   const handleGoogleLogin = async () => {
@@ -51,7 +52,8 @@ function LoginForm() {
       },
     })
     if (error) {
-      setAuthError(error.message)
+      console.error('[login]', error.message)
+      setAuthError('failed')
       setLoading(false)
     }
     // On success the browser navigates away — no need to reset loading
@@ -74,8 +76,7 @@ function LoginForm() {
       )}
       {authError && (
         <div role="alert" className="rounded-xl bg-neg text-neg-t p-3 text-sm">
-          ログインできませんでした。もう一度お試しください。
-          <div className="text-xs mt-1 break-all opacity-80">{authError}</div>
+          {authError === 'cancelled' ? 'ログインを取りやめました。もう一度お試しください。' : 'ログインできませんでした。もう一度お試しください。'}
         </div>
       )}
       <button
