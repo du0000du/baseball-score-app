@@ -10,9 +10,10 @@ import SeasonFallbackNotice from '@/app/(protected)/_components/ui/SeasonFallbac
 import SegmentedControl from '@/app/(protected)/_components/ui/SegmentedControl'
 import { ChevronDown, Copy, Download, SlidersHorizontal } from 'lucide-react'
 import { BadgesCard, SummaryKpis } from './_AnalysisSections'
-import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly, type YearlyGame, type YearlyPitching } from './_YearlyTables'
+import { YearlyBattingTable, YearlyPitchingTable, YearlyTeamRecord, buildYearly } from './_YearlyTables'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
-import { safeLoad } from '@/lib/safe-write'
+import { LoadError } from '@/app/(protected)/_components/ui/SaveNotice'
+import { fetchAllRecords, type AllRecords } from '@/lib/all-records'
 import { STATS_SEASON_KEY, autoSeason, currentYearJst, loadDefaultSeason, seasonOptions } from '@/lib/season'
 import { MonthlyHittingCard, StadiumHrCard } from './_HittingInsights'
 import DeepDive from './_DeepDive'
@@ -44,10 +45,6 @@ const AnalyticsTab = dynamic(() => import('./_AnalyticsTab'), {
     </div>
   ),
 })
-
-interface GameWithAtBats extends Game {
-  at_bats: AtBat[]
-}
 
 // U-6a: 打撃・投手・打席ログ・分析・深掘り。打撃と分析は中で表示を切り替える
 type Tab = 'batting' | 'pitching' | 'log' | 'analytics' | 'deep'
@@ -181,28 +178,41 @@ function csvCell(v: unknown): string {
   return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }
 
+const filterPitching = (rows: AllRecords['pitching'], team: string) =>
+  team === ALL_TEAMS ? rows : rows.filter(p => p.games.team_id === team)
+
 export default function StatsPage() {
   const supabaseRef = useRef(createClient())
   const supabase = supabaseRef.current
   const { theme } = useContext(ThemeContext)
   const currentYear = currentYearJst()
   const [season, setSeason] = useState<number | 'all'>(currentYear)
-  // 試合がある年の一覧。null = まだ読んでいない（年が決まるまで「データなし」を出さない）
-  const [seasons, setSeasons] = useState<number[] | null>(null)
+  // 全シーズンの記録。最初に1回だけ読み、シーズン・チーム・各タブの絞り込みはメモリ上で行う。null = まだ読んでいない
+  const [records, setRecords] = useState<AllRecords | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  useEffect(() => {
+    let stale = false
+    fetchAllRecords(supabase)
+      .then(r => { if (!stale) { setRecords(r); setLoadFailed(false) } })
+      .catch(() => { if (!stale) setLoadFailed(true) })
+    return () => { stale = true }
+  }, [supabase, reloadKey])
+  // 試合がある年の一覧（選択肢と、自動の年に使う）
+  const seasons = useMemo(() => records && records.games.map(g => g.season), [records])
   // 年をどう決めたか。user = このタブで選んだ年、setting = 設定で保存した年、auto = 自動
   const [seasonSource, setSeasonSource] = useState<'user' | 'setting' | 'auto'>('auto')
-  const [allGames, setAllGames] = useState<GameWithAtBats[]>([])
-  const [allPitchingStats, setAllPitchingStats] = useState<PitchingStat[]>([])
-  const [fetching, setLoading] = useState(true)
+  // 選んでいるシーズンの試合（新しい順）と投手成績
+  const allGames = useMemo(
+    () => (records?.games ?? []).filter(g => season === 'all' || g.season === season).reverse(), [records, season])
+  const allPitchingStats = useMemo<PitchingStat[]>(
+    () => (records?.pitching ?? []).filter(p => season === 'all' || p.games.season === season), [records, season])
   // S-3: 任意軸フィルタ（全タブ横断）
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [opponentFilter, setOpponentFilter] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
-  // S-2: 通算成績（KPIカードの比較基準）
-  // B-4b: 通算の打席（チームで絞れるよう試合の team_id 付き）。集計は careerStats の useMemo で行う
-  const [careerAtBats, setCareerAtBats] = useState<(AtBat & { games: { team_id: string } | null })[] | null>(null)
   // B-4b: 表示するチーム（cookie に保存された最後の選択 → 全チーム）
   const { teams } = useTeams(supabase)
   const [teamFilter, setTeamFilter] = useState<string>(ALL_TEAMS)
@@ -221,9 +231,6 @@ export default function StatsPage() {
   const [pitchingView, setPitchingView] = useState<PitchingView>('season')
   const changeBattingView = (v: BattingView) => { setBattingView(v); sessionStorage.setItem('baseball_stats_batting_view', v) }
   const changePitchingView = (v: PitchingView) => { setPitchingView(v); sessionStorage.setItem('baseball_stats_pitching_view', v) }
-  // U-6b: 年度別（全シーズン分）のデータ。年度別を開いたときだけ読み込む
-  const [yearlyRaw, setYearlyRaw] = useState<{ games: YearlyGame[]; pitching: YearlyPitching[] } | null>(null)
-  const [yearlyLoading, setYearlyLoading] = useState(false)
   const changeAnalyticsView = (v: AnalyticsView) => { setAnalyticsView(v); sessionStorage.setItem('baseball_stats_analytics_view', v) }
   const [tabVisible, setTabVisible] = useState(true)
   const [copiedFlash, setCopiedFlash] = useState(false)
@@ -237,9 +244,6 @@ export default function StatsPage() {
   const touchStartY = useRef<number | null>(null)
   // M7-3: タブ切り替え時のスクロール位置保存
   const scrollPositions = useRef<Record<string, number>>({})
-
-  // P-2: シーズンごとのクライアントキャッシュ（タブ切り替え時のチラつき防止）
-  const cacheRef = useRef<Map<number | 'all', { games: GameWithAtBats[]; pitchingStats: PitchingStat[] }>>(new Map())
 
   // sessionStorage からタブ・シーズンを復元（SSR対策: useEffect で実行）
   useEffect(() => {
@@ -297,15 +301,6 @@ export default function StatsPage() {
     }
   }, [])
 
-  // 試合がある年を読む（選択肢と、自動の年に使う）。読めないときは今年だけにする
-  useEffect(() => {
-    let stale = false
-    safeLoad(Promise.all([supabase.from('games').select('season')]))
-      .then(([{ data }]) => { if (!stale) setSeasons(((data ?? []) as { season: number }[]).map(g => g.season)) })
-      .catch(() => { if (!stale) setSeasons([]) })
-    return () => { stale = true }
-  }, [supabase])
-
   // 今年の試合がまだない・設定で選んだ年に試合がないときは、一番新しいシーズンにする
   useEffect(() => {
     if (!seasons?.length || seasonSource === 'user') return
@@ -315,7 +310,7 @@ export default function StatsPage() {
   }, [seasons, seasonSource, season, currentYear])
 
   // 自動の年がまだ決まっていない間も読み込み中とする（今年の空の成績を一瞬出さないため）
-  const loading = fetching || (seasonSource === 'auto' && (seasons === null || season !== autoSeason(seasons, currentYear)))
+  const loading = records === null || (seasonSource === 'auto' && (seasons === null || season !== autoSeason(seasons, currentYear)))
 
   const years = seasonOptions(seasons ?? [], currentYear, season === 'all' ? undefined : season)
 
@@ -333,59 +328,11 @@ export default function StatsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
-  useEffect(() => {
-    // 年を切り替えたあとに、前の年の返事で上書きしない
-    let stale = false
-    const fetchData = async () => {
-      // P-2: キャッシュヒット時はネットワーク取得をスキップ
-      const cached = cacheRef.current.get(season)
-      if (cached) {
-        setAllGames(cached.games)
-        setAllPitchingStats(cached.pitchingStats)
-        setLoading(false)
-        return
-      }
-
-      setLoading(true)
-
-      // 通算の場合は season フィルタなし
-      const [{ data }, { data: ps }] = season === 'all'
-        ? await Promise.all([
-            supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: false }),
-            supabase.from('pitching_stats').select('*, games!inner(team_id)'),
-          ])
-        : await Promise.all([
-            supabase.from('games').select('*, at_bats(*)').eq('season', season).order('game_date', { ascending: false }),
-            supabase.from('pitching_stats').select('*, games!inner(season, team_id)').eq('games.season', season),
-          ])
-      const gamesData = (data ?? []) as GameWithAtBats[]
-      const psData = (ps ?? []) as PitchingStat[]
-      cacheRef.current.set(season, { games: gamesData, pitchingStats: psData })
-      if (stale) return
-      setAllGames(gamesData)
-      setAllPitchingStats(psData)
-      setLoading(false)
-    }
-    fetchData()
-    return () => { stale = true }
-  }, [supabase, season])
-
-  // S-2: 通算打撃成績を1回だけ取得（KPIカードの比較基準として使う）
-  // B-4b / P-3: 集計に必要な列だけ取得し、チームの切り替えはメモリ上で行う（再取得しない）
-  useEffect(() => {
-    const fetchCareer = async () => {
-      const { data } = await supabase
-        .from('at_bats')
-        .select('result_type, rbi_count, is_rbi, is_run, stolen_base_count, is_stolen_base, is_caught_stealing, games!inner(team_id)')
-      if (data) setCareerAtBats(data as unknown as (AtBat & { games: { team_id: string } | null })[])
-    }
-    fetchCareer()
-  }, [supabase])
+  // S-2: 通算打撃成績（KPIカードの比較基準）
   const careerStats = useMemo<BattingStats | null>(() => {
-    if (!careerAtBats) return null
-    const rows = teamFilter === ALL_TEAMS ? careerAtBats : careerAtBats.filter(a => a.games?.team_id === teamFilter)
-    return calcBattingStats(rows)
-  }, [careerAtBats, teamFilter])
+    if (!records) return null
+    return calcBattingStats(filterByTeam(records.games, teamFilter).flatMap(g => g.at_bats))
+  }, [records, teamFilter])
 
   // S-3: sessionStorage からフィルタ状態を復元
   useEffect(() => {
@@ -573,34 +520,14 @@ export default function StatsPage() {
       .filter(r => r.games > 0)
   }, [teamFilter, teams, games])
 
-  // U-6b: 年度別を開いたら全シーズン分を1度だけ読み込む（旧 /stats/yearly と同じ取り方）
   const needYearly = (tab === 'batting' && battingView === 'yearly') || (tab === 'pitching' && pitchingView === 'yearly')
-  // U-6c: 全体サマリーの「年度別チーム戦績」でも全シーズン分を使う
-  // 「月別の打率とHR」「球場別HRランキング」と投手分析でも全シーズン分を使う
-  const needYearlyData = needYearly || (tab === 'analytics' && (analyticsView === 'summary' || analyticsView === 'pitching'
-    || (analyticsView === 'batting' && (battingAnalysis === 'trend' || battingAnalysis === 'conditions'))))
-  useEffect(() => {
-    if (!needYearlyData || yearlyRaw || yearlyLoading) return
-    setYearlyLoading(true)
-    Promise.all([
-      supabase.from('games').select('*, at_bats(*)').order('game_date', { ascending: true }),
-      supabase.from('pitching_stats').select('*, games!inner(season, team_id)'),
-    ]).then(([{ data }, { data: ps }]) => {
-      setYearlyRaw({ games: (data ?? []) as YearlyGame[], pitching: (ps ?? []) as YearlyPitching[] })
-      setYearlyLoading(false)
-    })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needYearlyData])
+  // U-6b: 年度別・全体サマリーの「年度別チーム戦績」で使う全シーズン分の集計
   const yearlyData = useMemo(() => {
-    if (!yearlyRaw) return null
-    const gs = filterByTeam(yearlyRaw.games, teamFilter)
-    const ps = yearlyRaw.pitching.filter(p => teamFilter === ALL_TEAMS || p.games?.team_id === teamFilter)
-    return buildYearly(gs, ps)
-  }, [yearlyRaw, teamFilter])
-  // 全シーズン分を読み終えるまでの表示（先に今年だけの数字を出して、あとから入れ替わるのを防ぐ）
-  const insightLoading = <div role="status" className="rounded-xl border border-s2 bg-lv1 h-64 flex items-center justify-center text-sm text-sub2">読み込み中...</div>
+    if (!records) return null
+    return buildYearly(filterByTeam(records.games, teamFilter), filterPitching(records.pitching, teamFilter))
+  }, [records, teamFilter])
   const insightProps = {
-    careerGames: yearlyRaw?.games.length ? filterByTeam(yearlyRaw.games, teamFilter) : null,
+    careerGames: records ? filterByTeam(records.games, teamFilter) : null,
     games,
     scopeLabel: season !== 'all' ? `${season}年${filterActive ? '・絞り込み中' : ''}` : filterActive ? '絞り込み中' : null,
   }
@@ -914,7 +841,9 @@ export default function StatsPage() {
         />
       )}
 
-      {loading ? (
+      {loadFailed ? (
+        <LoadError onRetry={() => { setLoadFailed(false); setReloadKey(k => k + 1) }} />
+      ) : loading ? (
         <div className="space-y-3 min-h-[520px]">
           {[1,2,3].map(i => (
             <div key={i} className="bg-lv1 rounded-xl border border-s2 p-6 animate-pulse">
@@ -937,7 +866,7 @@ export default function StatsPage() {
           onTouchEnd={handleTouchEnd}
         >
 
-          {tab === 'deep' && <DeepDive teamFilter={teamFilter} />}
+          {tab === 'deep' && records && <DeepDive records={records} teamFilter={teamFilter} />}
 
           {/* タブ1: シーズン累計 */}
           {tab === 'batting' && battingView === 'season' && (
@@ -1379,21 +1308,21 @@ export default function StatsPage() {
               )
             ) : (
               <div className="space-y-4">
-                {battingAnalysis === 'trend' && (yearlyRaw ? <MonthlyHittingCard {...insightProps} /> : insightLoading)}
-                {battingAnalysis === 'conditions' && (yearlyRaw ? <StadiumHrCard {...insightProps} /> : insightLoading)}
+                {battingAnalysis === 'trend' && <MonthlyHittingCard {...insightProps} />}
+                {battingAnalysis === 'conditions' && <StadiumHrCard {...insightProps} />}
                 <AnalyticsTab part={battingAnalysis} games={games} stats={stats} pitchingStats={pitchingStats} allAtBats={allAtBats} season={season} />
               </div>
             )
           )}
           {tab === 'analytics' && analyticsView === 'pitching' && (
-            !yearlyRaw ? insightLoading : (
+            records && (
               <PitchingInsights
                 view={pitchingAnalysis}
-                career={toOutings(yearlyRaw.pitching, filterByTeam(yearlyRaw.games, teamFilter))}
+                career={toOutings(records.pitching, filterByTeam(records.games, teamFilter))}
                 selected={toOutings(pitchingStats, games)}
                 scopeLabel={insightProps.scopeLabel}
                 renderEraTrend={outings => (
-                  <AnalyticsTab part="pitching" games={yearlyRaw.games} stats={stats} pitchingStats={outings.map(o => o.ps)} allAtBats={allAtBats} season={season} />
+                  <AnalyticsTab part="pitching" games={records.games} stats={stats} pitchingStats={outings.map(o => o.ps)} allAtBats={allAtBats} season={season} />
                 )}
               />
             )
