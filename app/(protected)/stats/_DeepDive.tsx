@@ -9,6 +9,7 @@ import type { AllRecords } from '@/lib/all-records'
 import { ALL_TEAMS, filterByTeam, type TeamFilter } from '@/lib/team-filter'
 import { toRecordGames, type RecordGame } from '@/lib/stadium-record'
 import { AtBatNumber, PreviousAtBat } from './_AtBatSplits'
+import HomeRunLog from './_HomeRunLog'
 import { FreePasses, OwnBatting, PreviousOuting } from './_OutingSplits'
 import StadiumRecords from './stadium/_StadiumRecords'
 
@@ -18,6 +19,7 @@ const GROUPS: { value: string; label: string; axes: Axis[] }[] = [
   { value: 'batting', label: '打撃', axes: [
     { value: 'at-bat', label: '打席別', Component: AtBatNumber },
     { value: 'previous', label: '前の打席別', Component: PreviousAtBat },
+    { value: 'home-run', label: 'ホームラン', Component: HomeRunLog },
   ] },
   { value: 'pitching', label: '投手', axes: [
     { value: 'previous-outing', label: '前の登板別', Component: PreviousOuting },
