@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# このワークフローはコードを読むだけなので、書き込みの権限を渡さない
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -31,6 +35,16 @@ jobs:
         run: npm run lint
       - name: Build
         run: npx next build
+
+  # 本番の依存に「重大（high）」以上の脆弱性があると赤くなる。
+  # マージの必須条件（check）とは別のジョブなので、関係のない修正は止めない
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Audit (production deps, high+)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
