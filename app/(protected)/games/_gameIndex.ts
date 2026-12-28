@@ -40,7 +40,13 @@ export async function fetchGameIndex(supabase: SupabaseClient, teamId: string | 
 }
 
 export async function fetchGameRows(supabase: SupabaseClient, ids: string[]): Promise<Game[]> {
-  const { data, error } = await supabase.from('games').select('*, at_bats(*), pitching_stats(*)').in('id', ids)
-  if (error) throw error
-  return (data ?? []) as Game[]
+  // id は URL に並ぶので、長くなりすぎないよう50件ずつに分ける（戻ってきたときは一度に多く取りにいく）
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50))
+  const pages = await Promise.all(chunks.map(async chunk => {
+    const { data, error } = await supabase.from('games').select('*, at_bats(*), pitching_stats(*)').in('id', chunk)
+    if (error) throw error
+    return (data ?? []) as Game[]
+  }))
+  return pages.flat()
 }

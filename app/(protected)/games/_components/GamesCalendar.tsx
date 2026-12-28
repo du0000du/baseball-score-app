@@ -16,6 +16,8 @@ interface GameForCalendar {
 
 interface Props {
   games: GameForCalendar[]
+  /** 最初に表示する日付。なければ最新の試合の月 */
+  initialDate?: string
 }
 
 function getDaysInMonth(year: number, month: number) {
@@ -26,13 +28,12 @@ function getFirstDayOfMonth(year: number, month: number) {
   return new Date(year, month, 1).getDay() // 0=Sun
 }
 
-export default function GamesCalendar({ games }: Props) {
+export default function GamesCalendar({ games, initialDate }: Props) {
   // 表示対象の月を求める（最新試合の年月、なければ今月）
   const today = new Date()
   const todayStr = todayJst()
-  const latestDate = games.length > 0
-    ? new Date(games[0].game_date)
-    : today
+  const startDate = initialDate ?? games[0]?.game_date
+  const latestDate = startDate ? new Date(startDate) : today
   const [year, setYear] = useState(latestDate.getFullYear())
   const [month, setMonth] = useState(latestDate.getMonth()) // 0-indexed
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo, type MouseEvent } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -8,6 +8,7 @@ import { SaveError, LoadError } from '@/app/(protected)/_components/ui/SaveNotic
 import { safeWrite, type SaveFailure } from '@/lib/safe-write'
 import { gameStatus, type GameStatus } from '@/lib/game-status'
 import { fetchGameIndex, fetchGameRows, type GameIndexRow } from './_gameIndex'
+import { clearListPlace, readListPlace, saveListPlace } from './_listPlace'
 import TeamSwitcher from '@/app/(protected)/_components/TeamSwitcher'
 import { useTeams } from '@/app/(protected)/_components/TeamSelect'
 import { ALL_TEAMS, TEAM_COOKIE, resolveTeamFilter } from '@/lib/team-filter'
@@ -69,17 +70,25 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
 }
 
 export default function GamesPage() {
+  const searchParams = useSearchParams()
+  // 試合を見て戻ったときは、見ていた場所から続ける。ホームの「未入力の試合」から来たときは最初から
+  const [place] = useState(() =>
+    typeof window !== 'undefined' && searchParams.get('record') !== 'unrecorded' ? readListPlace() : null
+  )
+  const placePending = useRef(place !== null)
+  useEffect(() => { clearListPlace() }, [])
+
   // U-10: 検索・絞り込みは全試合の軽い一覧（games）で行い、打席などの中身（rows）は表示する分だけ取りにいく
   const [games, setGames] = useState<GameIndexRow[]>([])
   const [rows, setRows] = useState<Map<string, GameWithPitching>>(new Map())
-  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [limit, setLimit] = useState(place?.limit ?? PAGE_SIZE)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [rowsFailed, setRowsFailed] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [failure, setFailure] = useState<{ reason: SaveFailure; action: string; retry: () => void } | null>(null)
-  const [searchText, setSearchText] = useState('')
+  const [searchText, setSearchText] = useState(place?.search ?? '')
   const [resultFilter, setResultFilter] = useState<ResultFilter>(
     () => (typeof window !== 'undefined' ? (sessionStorage.getItem('games_result') as ResultFilter) ?? 'all' : 'all')
   )
@@ -131,7 +140,6 @@ export default function GamesPage() {
   // 選んだ条件は端末に残すので、1試合入力して戻っても続きから始められる
   const router = useRouter()
   const pathname = usePathname()
-  const searchParams = useSearchParams()
   useEffect(() => {
     if (searchParams.get('record') !== 'unrecorded') return
     const period = searchParams.get('period') ?? 'all'
@@ -185,7 +193,15 @@ export default function GamesPage() {
   }, [games, searchText, resultFilter, stadiumFilter, periodFilter, recordFilter])
 
   // 条件が変わったら最初の50件に戻す
-  useEffect(() => { setLimit(PAGE_SIZE) }, [searchText, resultFilter, stadiumFilter, periodFilter, recordFilter, teamFilter, viewMode])
+  // （開いた直後にチームが決まっただけのときは「変わった」と数えない。戻ってきたときの件数を保つため）
+  const filterKey = teamFilter === null ? null
+    : JSON.stringify([searchText, resultFilter, stadiumFilter, periodFilter, recordFilter, teamFilter, viewMode])
+  const lastFilterKey = useRef<string | null>(null)
+  useEffect(() => {
+    if (filterKey === null) return
+    if (lastFilterKey.current !== null && lastFilterKey.current !== filterKey) setLimit(PAGE_SIZE)
+    lastFilterKey.current = filterKey
+  }, [filterKey])
 
   // U-10: 表示する試合のうち、まだ中身のないものを取りにいく
   const visible = useMemo(() => filteredGames.slice(0, limit), [filteredGames, limit])
@@ -212,6 +228,26 @@ export default function GamesPage() {
     [visible, rows]
   )
   const hasMore = filteredGames.length > limit
+
+  // 試合を開くときに、見ていた場所を残す（打席入力・編集などへ直接進むときも同じ）
+  const listRef = useRef<HTMLDivElement>(null)
+  const rememberPlace = (e: MouseEvent) => {
+    const gameId = (e.target as Element).closest('a')?.getAttribute('href')?.match(/^\/games\/([0-9a-f-]{36})/)?.[1]
+    if (!gameId) return
+    const row = listRef.current?.querySelector(`a[href="/games/${gameId}"]`)
+    saveListPlace({ gameId, top: row?.getBoundingClientRect().top ?? 0, scrollY: window.scrollY, limit, search: searchText })
+  }
+  // 戻ってきたら、中身がそろってから、開いた試合を元の位置に出す
+  useEffect(() => {
+    if (!place || !placePending.current || loading || loadFailed || games.length === 0 || missingKey) return
+    placePending.current = false
+    if (viewMode === 'calendar') return
+    const row = listRef.current?.querySelector(`a[href="/games/${place.gameId}"]`)
+    const y = row ? window.scrollY + row.getBoundingClientRect().top - place.top : place.scrollY
+    window.scrollTo({ top: y, behavior: 'instant' })
+  }, [place, loading, loadFailed, games, missingKey, viewMode])
+  // 「月別」で試合を開いたときは、その試合の月に戻る
+  const placeDate = place ? filteredGames.find(g => g.id === place.gameId)?.game_date : undefined
 
   // S-2: リストビュー用・年別グルーピング
   const groupedByYear = useMemo(() => {
@@ -475,9 +511,10 @@ export default function GamesPage() {
         </div>
       </BottomSheet>
 
+      <div ref={listRef} onClickCapture={rememberPlace} className="space-y-4">
       {/* P-8: カレンダービュー */}
       {!loading && !loadFailed && viewMode === 'calendar' && (
-        <GamesCalendar games={filteredGames} />
+        <GamesCalendar games={filteredGames} initialDate={placeDate} />
       )}
 
       {/* S-1: 表ビュー */}
@@ -538,6 +575,7 @@ export default function GamesPage() {
           })}
         </div>
       ))}
+      </div>
 
       {/* 中身の取得に失敗したとき（残りの試合） */}
       {rowsFailed && !loading && viewMode !== 'calendar' && missingKey && (
