@@ -1,9 +1,10 @@
 'use client'
 
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { todayJst } from '@/lib/date'
-import React, { useState } from 'react'
+import { useCallback, useState } from 'react'
 import Link from 'next/link'
+import MonthPickerSheet from './MonthPickerSheet'
 
 interface GameForCalendar {
   id: string
@@ -28,14 +29,31 @@ function getFirstDayOfMonth(year: number, month: number) {
   return new Date(year, month, 1).getDay() // 0=Sun
 }
 
+function yearMonth(date: string) {
+  return { year: parseInt(date.slice(0, 4)), month: parseInt(date.slice(5, 7)) - 1 }
+}
+
 export default function GamesCalendar({ games, initialDate }: Props) {
-  // 表示対象の月を求める（最新試合の年月、なければ今月）
-  const today = new Date()
   const todayStr = todayJst()
-  const startDate = initialDate ?? games[0]?.game_date
-  const latestDate = startDate ? new Date(startDate) : today
-  const [year, setYear] = useState(latestDate.getFullYear())
-  const [month, setMonth] = useState(latestDate.getMonth()) // 0-indexed
+  // 最初に表示する月: 指定された日付 → 最新の試合 → 今月
+  const [start] = useState(() => yearMonth(initialDate ?? games[0]?.game_date ?? todayStr))
+  const [year, setYear] = useState(start.year)
+  const [month, setMonth] = useState(start.month) // 0-indexed
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const closePicker = useCallback(() => setPickerOpen(false), [])
+
+  // 絞り込みや検索が変わり、表示中の月に該当する試合がなくなったら、該当する一番新しい試合の月へ移る。
+  // 自分で空の月へ移ったときは動かさない（games が変わったときだけ見る）
+  const [prevGames, setPrevGames] = useState(games)
+  if (prevGames !== games) {
+    setPrevGames(games)
+    const shown = `${year}-${String(month + 1).padStart(2, '0')}`
+    if (games.length > 0 && !games.some(g => g.game_date.startsWith(shown))) {
+      const next = yearMonth(games[0].game_date)
+      setYear(next.year)
+      setMonth(next.month)
+    }
+  }
 
   // ゲームを日付でインデックス化
   const gameByDate = new Map<string, GameForCalendar[]>()
@@ -67,11 +85,34 @@ export default function GamesCalendar({ games, initialDate }: Props) {
         <button onClick={prevMonth} aria-label="前の月" className="btn w-11 h-11 inline-flex items-center justify-center rounded-xl hover:bg-lv2 text-sub1 transition-colors">
           <ChevronLeft className="w-5 h-5" aria-hidden />
         </button>
-        <span className="font-semibold text-main">{monthLabel}</span>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          disabled={games.length === 0}
+          aria-label={`${monthLabel}。年と月を選ぶ`}
+          aria-haspopup="dialog"
+          className="btn min-h-11 px-3 inline-flex items-center gap-1 rounded-xl hover:bg-lv2 font-semibold text-main"
+        >
+          {monthLabel}
+          {games.length > 0 && <ChevronDown className="w-4 h-4 text-sub1" aria-hidden />}
+        </button>
         <button onClick={nextMonth} aria-label="次の月" className="btn w-11 h-11 inline-flex items-center justify-center rounded-xl hover:bg-lv2 text-sub1 transition-colors">
           <ChevronRight className="w-5 h-5" aria-hidden />
         </button>
       </div>
+
+      <MonthPickerSheet
+        open={pickerOpen}
+        onClose={closePicker}
+        games={games}
+        year={year}
+        month={month}
+        onSelect={(y, m) => { setYear(y); setMonth(m); setPickerOpen(false) }}
+      />
+
+      {games.length === 0 && (
+        <p role="status" className="px-4 py-3 text-center text-sm text-sub1 border-b border-s2">条件に一致する試合がありません</p>
+      )}
 
       {/* 曜日ヘッダー */}
       <div className="grid grid-cols-7 border-b border-s2">
