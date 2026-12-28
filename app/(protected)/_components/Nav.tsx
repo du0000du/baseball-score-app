@@ -5,6 +5,7 @@
 // デスクトップは左サイドバー。アイコンは線画（lucide-react）に統一。
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { clearListPlace } from '@/app/(protected)/games/_listPlace'
 import { BarChart3, CalendarDays, House, Settings, type LucideIcon } from 'lucide-react'
 
 const NAV_LINKS: { href: string; label: string; icon: LucideIcon }[] = [
@@ -42,6 +43,8 @@ export default function Nav() {
             <Link
               key={href}
               href={href}
+              // メニューから移るときは区切りとみなし、試合一覧は先頭から見せる
+              onClick={clearListPlace}
               aria-current={active ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 min-h-14 transition-colors ${
                 active ? 'text-theme' : 'text-sub2 hover:text-main'
@@ -68,6 +71,7 @@ export default function Nav() {
               <Link
                 key={href}
                 href={href}
+                onClick={clearListPlace}
                 aria-current={active ? 'page' : undefined}
                 className={`flex items-center gap-3 px-3 min-h-11 rounded-lg text-sm font-medium transition-colors ${
                   active ? 'bg-lv2 text-theme' : 'text-sub1 hover:bg-lv2 hover:text-main'
